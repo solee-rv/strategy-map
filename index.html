@@ -16,12 +16,13 @@
   #canvas { width: 100%; height: 100%; position: relative; }
   svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 
-  .conn { fill: none; opacity: 0.14; transition: opacity 0.3s, stroke-width 0.3s; }
-  .conn.cross { stroke-dasharray: 6 4; stroke: #64748b; opacity: 0.1; }
-  .conn.highlight { opacity: 0.5; stroke-width: 2.5; }
+  .conn { fill: none; opacity: 0.32; transition: opacity 0.3s, stroke-width 0.3s; }
+  .conn.cross { stroke-dasharray: 6 4; stroke: #64748b; opacity: 0.22; }
+  .conn.highlight { opacity: 0.7; stroke-width: 3; }
 
-  .node { cursor: pointer; transition: filter 0.2s; }
+  .node { cursor: pointer; transition: filter 0.3s; }
   .node:hover { filter: brightness(1.15) drop-shadow(0 0 8px rgba(255,255,255,0.1)); }
+  .node.related-glow { filter: brightness(1.25) drop-shadow(0 0 14px rgba(255,255,255,0.25)); }
 
   .header-bar {
     position: fixed; top: 0; left: 0; right: 0; z-index: 10;
@@ -253,7 +254,10 @@ function ns(tag) { return document.createElementNS('http://www.w3.org/2000/svg',
 
 const allLines = [];
 const nodeConns = {};
+const nodeEls = {};
+const connPeers = {};
 function track(id, idx) { if (!nodeConns[id]) nodeConns[id] = []; nodeConns[id].push(idx); }
+function trackPeer(id, peerId) { if (!connPeers[id]) connPeers[id] = new Set(); connPeers[id].add(peerId); }
 
 function drawCurve(x1, y1, x2, y2, color, isCross, fromId, toId) {
   // Curved path through center-biased control point
@@ -266,7 +270,7 @@ function drawCurve(x1, y1, x2, y2, color, isCross, fromId, toId) {
   const p = ns('path');
   p.setAttribute('d', `M${x1},${y1} Q${cx1},${cy1} ${x2},${y2}`);
   p.setAttribute('stroke', color);
-  p.setAttribute('stroke-width', isCross ? '1.2' : '1.6');
+  p.setAttribute('stroke-width', isCross ? '1.5' : '2');
   p.classList.add('conn');
   if (isCross) p.classList.add('cross');
   svg.appendChild(p);
@@ -275,6 +279,8 @@ function drawCurve(x1, y1, x2, y2, color, isCross, fromId, toId) {
   allLines.push(p);
   track(fromId, idx);
   track(toId, idx);
+  trackPeer(fromId, toId);
+  trackPeer(toId, fromId);
 }
 
 function drawNode(id, x, y, w, h, rx, fill, glow, labelText, subText, tipHtml, fontSize, isDark) {
@@ -321,12 +327,14 @@ function drawNode(id, x, y, w, h, rx, fill, glow, labelText, subText, tipHtml, f
   }
 
   svg.appendChild(g);
+  nodeEls[id] = g;
 
   // Interactions
   g.addEventListener('mouseenter', () => {
     tooltip.innerHTML = tipHtml;
     tooltip.classList.add('visible');
     if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.add('highlight'));
+    if (connPeers[id]) connPeers[id].forEach(pid => { if (nodeEls[pid]) nodeEls[pid].classList.add('related-glow'); });
   });
   g.addEventListener('mousemove', e => {
     const pad = 18;
@@ -340,6 +348,7 @@ function drawNode(id, x, y, w, h, rx, fill, glow, labelText, subText, tipHtml, f
   g.addEventListener('mouseleave', () => {
     tooltip.classList.remove('visible');
     if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.remove('highlight'));
+    if (connPeers[id]) connPeers[id].forEach(pid => { if (nodeEls[pid]) nodeEls[pid].classList.remove('related-glow'); });
   });
 }
 
