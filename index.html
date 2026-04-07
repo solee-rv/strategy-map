@@ -55,456 +55,178 @@
     color: #e2e8f0; font-size: 16px; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
   }
-  .controls button:hover { background: rgba(51,65,85,0.9); }
-  .controls .hint { font-size: 9px; color: #475569; text-align: right; margin-top: 2px; }
-
-  .tooltip {
-    position: fixed; background: rgba(15,23,42,0.97); backdrop-filter: blur(12px);
-    border: 1px solid rgba(100,116,139,0.35); border-radius: 10px;
-    padding: 12px 16px; font-size: 12px; color: #e2e8f0;
-    pointer-events: none; opacity: 0; transition: opacity 0.15s;
-    max-width: 300px; z-index: 200; line-height: 1.5;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-  }
-  .tooltip.visible { opacity: 1; }
-  .tooltip strong { color: #fff; display: block; margin-bottom: 3px; font-size: 13px; }
-  .tooltip .tag {
-    display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 7px;
-    border-radius: 4px; margin-bottom: 5px; letter-spacing: 0.3px;
-  }
-  .tooltip .items { margin-top: 5px; padding-left: 14px; font-size: 11px; color: #94a3b8; }
-  .tooltip .items li { margin-bottom: 2px; }
-
-  .ring-label {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    font-size: 9px; font-weight: 700; letter-spacing: 1.2px;
-    text-transform: uppercase; fill: #283348; pointer-events: none;
-  }
-  .center-text {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    text-anchor: middle; dominant-baseline: central;
-    pointer-events: none;
-  }
-</style>
-</head>
-<body>
-
-<div class="header-bar">
-  <h1>Supply Team Strategy Map</h1>
-  <p>Q2 2026 â How our work ladders up to business objectives</p>
-</div>
-
-<div id="canvas">
-  <svg id="map" viewBox="-100 -80 1400 960"></svg>
-</div>
-
-<div class="legend">
-  <div class="legend-title">Objectives</div>
-  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div><span>O1: Competitive Intel & Pricing</span></div>
-  <div class="legend-item"><div class="legend-dot" style="background:#10b981;"></div><span>O2: Platform Scale</span></div>
-  <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6;"></div><span>O3: Deeper Integrations</span></div>
-  <div class="legend-item" style="margin-top:6px;"><div class="legend-line" style="background:#64748b;"></div><span>Direct link</span></div>
-  <div class="legend-item"><div class="legend-line dashed"></div><span>Cross-goal link</span></div>
-</div>
-
-<div class="controls">
-  <button onclick="zoomBtn(1.3)">+</button>
-  <button onclick="zoomBtn(0.77)">â</button>
-  <button onclick="resetView()" style="font-size:12px;font-weight:700;">â²</button>
-  <div class="hint">Scroll to zoom Â· Drag to pan</div>
-</div>
-
-<div class="tooltip" id="tooltip"></div>
-
-<script>
-const svg = document.getElementById('map');
-const tooltip = document.getElementById('tooltip');
-
-// Center and radii â generous spacing
-const CX = 600, CY = 400;
-const R1 = 140;   // OKR ring
-const R2 = 310;   // Focus area ring
-const R3 = 490;   // Work item ring
-
-const C = {
-  blue:    { main:'#3b82f6', light:'#60a5fa', init:'#93c5fd', glow:'rgba(59,130,246,0.35)', tagBg:'#172554', tagFg:'#93c5fd' },
-  emerald: { main:'#10b981', light:'#34d399', init:'#6ee7b7', glow:'rgba(16,185,129,0.35)', tagBg:'#022c22', tagFg:'#6ee7b7' },
-  violet:  { main:'#8b5cf6', light:'#a78bfa', init:'#c4b5fd', glow:'rgba(139,92,246,0.35)', tagBg:'#1e1b4b', tagFg:'#c4b5fd' },
-};
-
-// âââ EXPLICIT ANGLE PLACEMENT âââ
-// Each OKR gets a 120Â° sector. Nodes are placed at explicit angles to avoid overlap.
-// O1: sector [-140, -40]  center -90
-// O2: sector [-20, 80]    center  30
-// O3: sector [100, 200]   center 150
-
-function deg(d) { return d * Math.PI / 180; }
-function xy(angle, radius) { return { x: CX + radius * Math.cos(deg(angle)), y: CY + radius * Math.sin(deg(angle)) }; }
-
-// âââ DATA WITH EXPLICIT ANGLES âââ
-const data = {
-  okrs: [
-    { id:'o1', angle:-90, color:'blue', label:'Competitive Intel\n& Dynamic Pricing', sub:'O1',
-      tip:'Establish competitive analysis APIs, deliver LoanTek Competitive Insights partnership API, and validate dynamic pricing rules with 2-5 lenders.',
-      items:['KR1: Baseline competitive analysis APIs & lender POVs','KR2: Validate dynamic pricing rules with 2-5 lenders'] },
-    { id:'o2', angle:30, color:'emerald', label:'Supply Partner\nPlatform Scale', sub:'O2',
-      tip:'Support 3M-25M quotes/month, maintain 8+ velocity points/sprint, and reduce LoanTek onboarding from 4 weeks to 1 week.',
-      items:['KR1: 3M-25M quotes/month via Scale Products API','KR2: 8+ story points/sprint velocity','KR3: Onboarding 4 weeks â 1 week'] },
-    { id:'o3', angle:150, color:'violet', label:'Fortify Core via\nDeeper Integrations', sub:'O3',
-      tip:'Identify 7-10 differentiating lender profile attributes and achieve 75% profile completeness via AI-assisted data enrichment.',
-      items:['KR1: 7-10 differentiating profile attributes','KR2: 75% profile completeness via AI enrichment'] },
-  ],
-
-  focus: [
-    // O1 focus areas â spread across [-120, -60]
-    { id:'f1', parent:'o1', angle:-110, color:'blue', label:'Pricing Rules\nArchitecture',
-      tip:'Redesign pricing rules data model for intelligent rule recommendations and eliminate flat file dependencies.',
-      items:['SUPJPD-103: Pricing Rules Revamp (Discovery)','SUPJPD-91: Adjuster Mass Inputs (New)','SUP-1052: LoanPricer rules/fees linking (In Progress)','SUP-1063: Adjuster file template & upload (Code Review)'] },
-    { id:'f2', parent:'o1', angle:-68, color:'blue', label:'Competitive Analysis\n& LOS Discovery',
-      tip:'Explore LOS/CRM integration opportunities and baseline competitive analysis APIs.',
-      items:['Seth UXR competitive gap analysis','LoanPricer API auth & performance optimization','LOS/CRM integration discovery beyond LeadCloud'] },
-
-    // O2 focus areas â spread across [0, 60]
-    { id:'f3', parent:'o2', angle:8, color:'emerald', label:'SOC2 & Platform\nModernization',
-      tip:'Legacy portal deprecation, Rates2 migration, and SOC2 compliance. Rates2 is blocking SOC2 Type II.',
-      items:['SUPJPD-89: Rates2 lift & shift','SUPJPD-96: LoanTek Data Modeling','SUP-1049/1050: SOC2 compliance tags','SUP-1059: Old portal pricing indices','SUP-998: Lender Manager data transfer','SUPJPD-107/118: Tech debt & security'] },
-    { id:'f4', parent:'o2', angle:54, color:'emerald', label:'Onboarding\nAutomation',
-      tip:'Evaluate workflows and automate to cut onboarding from 4 weeks to 1 week.',
-      items:['SUPJPD-97: Parsing Improvements Ph 1 (Delivery)','SUPJPD-98: Future of Parsing (Discovery)','SUP-1058: Universal Parser / Ed\'s POC (Code Review)','SUPJPD-109: Automate Simple Adds','SUPJPD-110: Quote Load Testing','SUPJPD-102: Onboarding Improvements (Delivery)','Publicator enhancements (SUP-1056, Code Review)'] },
-
-    // O3 focus areas â spread across [120, 180]
-    { id:'f5', parent:'o3', angle:128, color:'violet', label:'Product\nExpansion',
-      tip:'Expand marketplace with HE/HELOC, DSCR loans, and 1st/2nd lien support.',
-      items:['SUPJPD-100: HE/HELOC Parsing (New)','SUPJPD-113: DSCR loans','SUPJPD-112: 1st & 2nd lien support','SUPJPD-104: Ingest via Rates2','SUP-1060: HELOC spike (In Progress), margin lock, QET'] },
-    { id:'f6', parent:'o3', angle:174, color:'violet', label:'Lender Profile\n& Portal',
-      tip:'Enrich lender profiles, improve portal UX, and expose raw rate data to partners.',
-      items:['SUPJPD-90: LoanTek Portal QoL (Delivery)','SUPJPD-93: Expose raw ratesheet/LLPA data','SUP-984: Portal Feedback UI (In Progress)','SUP-1018: User deletion handling (In Progress)','AI-assisted lender profile enrichment'] },
-  ],
-
-  work: [
-    // f1 children â angles [-122, -100]
-    { id:'w1', parent:'f1', angle:-128, color:'blue', label:'Pricing Rules\nRevamp',
-      tip:'Redesign pricing rules interface â improve usability, reduce errors, support complex rule logic. Currently in Discovery (SUPJPD-103).' },
-    { id:'w16', parent:'f1', angle:-112, color:'blue', label:'Closing Fee &\nAPR Compliance',
-      tip:'Reg Z compliance gap: closing fees not calculated in APR or 8-year cost of loan. Brayden flagged, Mark Rosenberg (compliance) confirmed. Tomo\'s $370 closing fee needs classification. Impacts LoanPricer accuracy and HUD line mapping in pricing rules.' },
-    { id:'w2', parent:'f1', angle:-96, color:'blue', label:'Adjuster Tools\n& Mass Inputs',
-      tip:'Adjuster file template upload (SUP-1063, in code review) and bulk adjuster entry (SUPJPD-91) to replace tedious manual entry.' },
-
-    // f2 children â angles [-80, -64, -48]
-    { id:'w3', parent:'f2', angle:-80, color:'blue', label:'Note/Spec Rate\nSupport',
-      tip:'Enable note rate (spec pricing) for small-balance loans. Validated by Seth as high-impact. Mortech already supports it â competitive parity gap. Investors like Sage, loanDepot, Better, PennyMac, PRMG already offer them. SUPJPD-81 (Note Rate / Spec Sheet) in Discovery. Impacts rates2, parsing, and data modeling.' },
-    { id:'w4', parent:'f2', angle:-64, color:'blue', label:'UXR Competitive\nGap Analysis',
-      tip:'Seth UXR interviews analyzing LoanTech and Mortec â feature comparison, API capabilities, pricing models, and UX patterns. Seth validated note rate as a key building block.' },
-    { id:'w15', parent:'f2', angle:-48, color:'blue', label:'LoanPricer API\n& LOS Discovery',
-      tip:'API auth optimization, response time improvements, and early exploration of LOS/CRM integrations beyond LeadCloud.' },
-
-    // f3 children â angles [-22, -6, 10, 22]
-    { id:'w18', parent:'f3', angle:-22, color:'emerald', label:'AI Dev Tooling\n(Devin)',
-      tip:'AI-accelerated development using Devin for automated code fixes, PR generation, and codebase research. Sol demoed at PT Demo Day (April 3). SOP for AI-generated PRs established with engineering. Devin also used for pricing rules delay investigation (found mq-api caching layers as bottleneck). Ladders to O2 velocity KR (8+ pts/sprint).' },
-    { id:'w5', parent:'f3', angle:-6, color:'emerald', label:'Rates2 Migration\n& SOC2 Tags',
-      tip:'Rates2 lift & shift (SUPJPD-89) blocking SOC2 Type II. SUPJPD-84 (Rates2 Discovery) in Discovery. SOC2 compliance tags: SUP-1050 (MQ/LoanTek repos) Done, SUP-1049 (BAP repos) In Progress.' },
-    { id:'w6', parent:'f3', angle:10, color:'emerald', label:'Portal Deprecation\n& Data Modeling',
-      tip:'Old portal deprecation, pricing indices relocation (SUP-1059, UAT), Lender Manager data transfer (SUP-998, UAT), and LoanTek data model deep dive (SUPJPD-96, Delivery). Legacy IAM removal for Document Manager (SUP-1062) Done.' },
-    { id:'w7', parent:'f3', angle:24, color:'emerald', label:'Tech Debt &\nInfra Hardening',
-      tip:'CircleCIâGHA migration, Vue 2â3 upgrade, legacy IAM removal, dependency upgrades, vulnerability patching (SUPJPD-107/118).' },
-
-    // f4 children â angles [40, 56, 70]
-    { id:'w8', parent:'f4', angle:40, color:'emerald', label:'Parsing Pipeline\n(Ph 1 + Future)',
-      tip:'Phase 1 parsing improvements in delivery. Future of Parsing in discovery â Ed\'s universal parser POC, flexible architecture, JSON/S3 storage, parser bench tool.' },
-    { id:'w9', parent:'f4', angle:56, color:'emerald', label:'Publicator &\nSimple Adds',
-      tip:'Publicator automated rate sheet downloads. Automate Simple Adds (SUPJPD-109) to remove manual Slack-based process for BAP investor requests.' },
-    { id:'w10', parent:'f4', angle:70, color:'emerald', label:'Scale Testing &\nProcess V2',
-      tip:'MQ API load testing for 3M-25M quotes/month. Partner onboarding V2 design approved in Q2 sizing. Onboard ES/CS to publication downloader.' },
-
-    // f5 children â angles [112, 130, 148]
-    { id:'w11', parent:'f5', angle:112, color:'violet', label:'HE/HELOC\nCapabilities',
-      tip:'HELOC spike, QET support, margin lock ingestion, Lower/Arc Home parsers. Direct revenue: Lower $20k, Arc Home $20k. 8 lenders spinning on HELOC from ES side. SUP-1073 (LoanPricer HE default values update) To Do. Lower HELOC parser (SUP-1057) in UAT.' },
-    { id:'w12', parent:'f5', angle:130, color:'violet', label:'New Product\nTypes',
-      tip:'DSCR loans for investment properties (SUPJPD-113), 1st & 2nd lien support (SUPJPD-112) â systems can\'t differentiate 1st vs 2nd lien HELOCs causing rate accuracy issues. Sun West opportunity ($100k+/mo). Rates2 ingestion pathway (SUPJPD-104).' },
-    { id:'w17', parent:'f5', angle:148, color:'violet', label:'Pre-Approval &\nLeadCloud Shift',
-      tip:'LeadCloud and lender integrations shifting to Supply in Q2 per Emily. Pre-approval work with Sage (light lift), Tomo integration pipeline. loanDepot requesting Partnerships API access. Connects to LOS/CRM discovery and deeper lender relationships.' },
-
-    // f6 children â angles [164, 186]
-    { id:'w13', parent:'f6', angle:164, color:'violet', label:'Portal UX &\nQoL Fixes',
-      tip:'LoanTek Portal QoL improvements (SUPJPD-90, in delivery), feedback UI, user deletion handling, default fee type updates.' },
-    { id:'w14', parent:'f6', angle:186, color:'violet', label:'Profile Enrichment\n& Transparency',
-      tip:'AI-assisted lender profile enrichment for 75% completeness. Expose raw ratesheet and LLPA data in Client Portal (SUPJPD-93).' },
-  ],
-
-  cross: [
-    ['w8','w11'],   // Parsing â HELOC
-    ['f4','f6'],    // Onboarding â Portal
-    ['w9','w11'],   // Publicator â HELOC
-    ['f1','f3'],    // Pricing â Platform
-    ['w3','w12'],   // Note Rate â New Product Types (note rate = new pricing capability)
-    ['w17','f2'],   // Pre-Approval/LeadCloud â Competitive Analysis & LOS Discovery
-    ['w18','f4'],   // AI Dev Tooling â Onboarding Automation (velocity gains)
-    ['w16','w6'],   // Closing Fee/APR â Data Modeling (pricing data accuracy)
-  ],
-};
-
-// âââ COMPUTE POSITIONS âââ
-const pos = {};
-data.okrs.forEach(n =>  pos[n.id] = xy(n.angle, R1));
-data.focus.forEach(n => pos[n.id] = xy(n.angle, R2));
-data.work.forEach(n =>  pos[n.id] = xy(n.angle, R3));
-
-// âââ SVG HELPERS âââ
-function ns(tag) { return document.createElementNS('http://www.w3.org/2000/svg', tag); }
-
-const allLines = [];
-const nodeConns = {};
-const nodeEls = {};
-const connPeers = {};
-function track(id, idx) { if (!nodeConns[id]) nodeConns[id] = []; nodeConns[id].push(idx); }
-function trackPeer(id, peerId) { if (!connPeers[id]) connPeers[id] = new Set(); connPeers[id].add(peerId); }
-
-function drawCurve(x1, y1, x2, y2, color, isCross, fromId, toId) {
-  // Curved path through center-biased control point
-  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-  const dx = x2 - x1, dy = y2 - y1;
-  const len = Math.sqrt(dx*dx + dy*dy);
-  const bend = isCross ? 0.15 : 0.08;
-  const cx1 = mx - dy * bend, cy1 = my + dx * bend;
-
-  const p = ns('path');
-  p.setAttribute('d', `M${x1},${y1} Q${cx1},${cy1} ${x2},${y2}`);
-  p.setAttribute('stroke', color);
-  p.setAttribute('stroke-width', isCross ? '1.5' : '2');
-  p.classList.add('conn');
-  if (isCross) p.classList.add('cross');
-  svg.appendChild(p);
-
-  const idx = allLines.length;
-  allLines.push(p);
-  track(fromId, idx);
-  track(toId, idx);
-  trackPeer(fromId, toId);
-  trackPeer(toId, fromId);
-}
-
-function drawNode(id, x, y, w, h, rx, fill, glow, labelText, subText, tipHtml, fontSize, isDark) {
-  const g = ns('g');
-  g.classList.add('node');
-
-  // Rounded rect
-  const rect = ns('rect');
-  rect.setAttribute('x', x - w/2); rect.setAttribute('y', y - h/2);
-  rect.setAttribute('width', w); rect.setAttribute('height', h);
-  rect.setAttribute('rx', rx);
-  rect.setAttribute('fill', fill);
-  if (glow) rect.setAttribute('filter', `drop-shadow(0 3px 16px ${glow})`);
-  g.appendChild(rect);
-
-  // Text
-  const textFill = isDark ? '#1e293b' : '#fff';
-  const subFill  = isDark ? 'rgba(30,41,59,0.5)' : 'rgba(255,255,255,0.55)';
-  const lines = labelText.split('\n');
-  const lh = fontSize + 3;
-  const totalH = lines.length * lh + (subText ? 14 : 0);
-  const sy = y - totalH/2 + lh/2;
-
-  lines.forEach((ln, i) => {
-    const t = ns('text');
-    t.setAttribute('x', x); t.setAttribute('y', sy + i * lh);
-    t.setAttribute('font-size', fontSize); t.setAttribute('fill', textFill);
-    t.setAttribute('font-weight', '600'); t.setAttribute('text-anchor', 'middle');
-    t.setAttribute('dominant-baseline', 'central');
-    t.setAttribute('font-family', "'Segoe UI', system-ui, sans-serif");
-    t.style.pointerEvents = 'none';
-    t.textContent = ln;
-    g.appendChild(t);
-  });
-  if (subText) {
-    const t = ns('text');
-    t.setAttribute('x', x); t.setAttribute('y', sy + lines.length * lh + 3);
-    t.setAttribute('font-size', fontSize - 2); t.setAttribute('fill', subFill);
-    t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'central');
-    t.setAttribute('font-family', "'Segoe UI', system-ui, sans-serif");
-    t.style.pointerEvents = 'none';
-    t.textContent = subText;
-    g.appendChild(t);
-  }
-
-  svg.appendChild(g);
-  nodeEls[id] = g;
-
-  // Interactions
-  g.addEventListener('mouseenter', () => {
-    tooltip.innerHTML = tipHtml;
-    tooltip.classList.add('visible');
-    if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.add('highlight'));
-    if (connPeers[id]) connPeers[id].forEach(pid => { if (nodeEls[pid]) nodeEls[pid].classList.add('related-glow'); });
-  });
-  g.addEventListener('mousemove', e => {
-    const pad = 18;
-    let left = e.clientX + pad;
-    let top = e.clientY - 10;
-    if (left + 300 > window.innerWidth) left = e.clientX - 300 - pad;
-    if (top + 200 > window.innerHeight) top = window.innerHeight - 210;
-    tooltip.style.left = left + 'px';
-    tooltip.style.top = top + 'px';
-  });
-  g.addEventListener('mouseleave', () => {
-    tooltip.classList.remove('visible');
-    if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.remove('highlight'));
-    if (connPeers[id]) connPeers[id].forEach(pid => { if (nodeEls[pid]) nodeEls[pid].classList.remove('related-glow'); });
-  });
-}
-
-function tipHTML(obj) {
-  const c = C[obj.color];
-  const label = obj.color === 'blue' ? 'O1' : obj.color === 'emerald' ? 'O2' : 'O3';
-  let h = `<span class="tag" style="background:${c.tagBg};color:${c.tagFg}">${label}</span>`;
-  h += `<strong>${obj.label.replace(/\n/g, ' ')}</strong>`;
-  h += obj.tip;
-  if (obj.items && obj.items.length) {
-    h += '<ul class="items">' + obj.items.map(i => `<li>${i}</li>`).join('') + '</ul>';
-  }
-  return h;
-}
-
-// âââ DRAW âââ
-
-// Rings
-[R1, R2, R3].forEach(r => {
-  const c = ns('circle');
-  c.setAttribute('cx', CX); c.setAttribute('cy', CY); c.setAttribute('r', r);
-  c.setAttribute('fill', 'none'); c.setAttribute('stroke', '#1a2540'); c.setAttribute('stroke-width', '1');
-  c.setAttribute('stroke-dasharray', '3 8');
-  svg.appendChild(c);
-});
-
-// Ring labels
-[{r:R1, t:'OBJECTIVES'}, {r:R2, t:'FOCUS AREAS'}, {r:R3, t:'TEAM WORK'}].forEach(rl => {
-  const t = ns('text'); t.classList.add('ring-label');
-  t.setAttribute('x', CX + 10); t.setAttribute('y', CY - rl.r - 8);
-  t.textContent = rl.t;
-  svg.appendChild(t);
-});
-
-// Center text
-const centerLines = [
-  { text: '18-Month Vision', size: 12, weight: 700, fill: '#475569', dy: -8 },
-  { text: 'Drive Marketplace Velocity', size: 9, weight: 400, fill: '#334155', dy: 8 },
-];
-centerLines.forEach(cl => {
-  const t = ns('text'); t.classList.add('center-text');
-  t.setAttribute('x', CX); t.setAttribute('y', CY + cl.dy);
-  t.setAttribute('font-size', cl.size); t.setAttribute('font-weight', cl.weight);
-  t.setAttribute('fill', cl.fill);
-  t.textContent = cl.text;
-  svg.appendChild(t);
-});
-
-// Sector separator arcs (subtle)
-[-40, 80, 200].forEach(a => {
-  const inner = xy(a, R1 - 20), outer = xy(a, R3 + 40);
-  const l = ns('line');
-  l.setAttribute('x1', inner.x); l.setAttribute('y1', inner.y);
-  l.setAttribute('x2', outer.x); l.setAttribute('y2', outer.y);
-  l.setAttribute('stroke', '#1a2540'); l.setAttribute('stroke-width', '0.5');
-  l.setAttribute('stroke-dasharray', '4 8');
-  svg.appendChild(l);
-});
-
-// Connections: OKR â Focus
-data.focus.forEach(f => {
-  const p = pos[f.parent], c = pos[f.id];
-  drawCurve(p.x, p.y, c.x, c.y, C[f.color].main, false, f.parent, f.id);
-});
-
-// Connections: Focus â Work
-data.work.forEach(w => {
-  const p = pos[w.parent], c = pos[w.id];
-  drawCurve(p.x, p.y, c.x, c.y, C[w.color].main, false, w.parent, w.id);
-});
-
-// Cross-connections
-data.cross.forEach(([a, b]) => {
-  if (pos[a] && pos[b]) drawCurve(pos[a].x, pos[a].y, pos[b].x, pos[b].y, '#64748b', true, a, b);
-});
-
-// Nodes: work items (outermost, drawn first)
-data.work.forEach(w => {
-  const p = pos[w.id];
-  drawNode(w.id, p.x, p.y, 130, 48, 10, C[w.color].init, null, w.label, null, tipHTML(w), 10, true);
-});
-
-// Nodes: focus areas
-data.focus.forEach(f => {
-  const p = pos[f.id];
-  drawNode(f.id, p.x, p.y, 155, 58, 12, C[f.color].light, null, f.label, null, tipHTML(f), 11.5, false);
-});
-
-// Nodes: OKRs (innermost, drawn last to be on top)
-data.okrs.forEach(o => {
-  const p = pos[o.id];
-  drawNode(o.id, p.x, p.y, 180, 68, 14, C[o.color].main, C[o.color].glow, o.label, o.sub, tipHTML(o), 14, false);
-});
-
-// âââ ZOOM & PAN âââ
-let vb = { x: -100, y: -80, w: 1400, h: 960 };
-const origVb = { ...vb };
-let isPanning = false, panStart = {x:0,y:0}, vbStart = {x:0,y:0};
-
-function applyVb() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
-
-function zoomAt(cx, cy, factor) {
-  const nw = vb.w/factor, nh = vb.h/factor;
-  vb.x = cx - (cx - vb.x)/factor;
-  vb.y = cy - (cy - vb.y)/factor;
-  vb.w = nw; vb.h = nh;
-  applyVb();
-}
-
-function zoomBtn(f) { zoomAt(vb.x + vb.w/2, vb.y + vb.h/2, f); }
-function resetView() { vb = {...origVb}; applyVb(); }
-
-const canvas = document.getElementById('canvas');
-canvas.addEventListener('wheel', e => {
-  e.preventDefault();
-  const rect = svg.getBoundingClientRect();
-  const mx = (e.clientX - rect.left)/rect.width * vb.w + vb.x;
-  const my = (e.clientY - rect.top)/rect.height * vb.h + vb.y;
-  zoomAt(mx, my, e.deltaY < 0 ? 1.12 : 0.89);
-}, {passive:false});
-
-canvas.addEventListener('mousedown', e => {
-  if (e.button !== 0) return;
-  isPanning = true;
-  panStart = {x: e.clientX, y: e.clientY};
-  vbStart = {x: vb.x, y: vb.y};
-  canvas.style.cursor = 'grabbing';
-});
-window.addEventListener('mousemove', e => {
-  if (!isPanning) return;
-  const rect = svg.getBoundingClientRect();
-  vb.x = vbStart.x - (e.clientX - panStart.x)/rect.width * vb.w;
-  vb.y = vbStart.y - (e.clientY - panStart.y)/rect.height * vb.h;
-  applyVb();
-});
-window.addEventListener('mouseup', () => { isPanning = false; canvas.style.cursor = ''; });
-
-// Touch
-let lastDist = 0;
-canvas.addEventListener('touchstart', e => {
-  if (e.touches.length === 1) { isPanning = true; panStart = {x:e.touches[0].clientX, y:e.touches[0].clientY}; vbStart = {x:vb.x, y:vb.y}; }
-  else if (e.touches.length === 2) { isPanning = false; lastDist = Math.hypot(e.touches[1].clientX-e.touches[0].clientX, e.touches[1].clientY-e.touches[0].clientY); }
-}, {passive:true});
-canvas.addEventListener('touchmove', e => {
-  e.preventDefault();
-  if (e.touches.length === 1 && isPanning) {
-    const rect = svg.getBoundingClientRect();
-    vb.x = vbStart.x - (e.touches[0].clientX-panStart.x)/rect.width * vb.w;
-    vb.y = vbStart.y - (e.touches[0].clientY-panStart.y)/rect.height * vb.h;
-    applyVb();
-  } else if (e.touches.length === 2) {
-    const d = Math.hypot(e.touches[1].clientX-e.touches[0].clientX, e.touches[1].clientY-e.touches[0].clientY);
-    zoomAt(vb.x+vb.w/2, vb.y+vb.h/2, d/lastDist); lastDist = d;
-  }
-}, {passive:false});
-canvas.addEventListener('touchend', () => { isPanning = false; });
-</script>
-</body>
-</html>
+  .controls button:hover { background: rgba(51,65,
+KJNÈBÛÛÛÈ[ÈÛ\Ú^N\ÈÛÛÜÍ
+ÍMMNÈ^X[YÛYÚÈX\Ú[]ÜÈBÊ[[ÙYÛÛ\Ú]ÙXÝ[ÛÈ
+ÂÛÛ\ÂÜÚ][Û^YÈXÚÙÜÝ[ØJMKË
+MÊNÈXÚÙÜY[\\L
+NÂÜ\\ÛÛYØJLLMLÎKÍJNÈÜ\\Y]\ÎLÂY[ÎÈÛ\Ú^NLÈÛÛÜÙLNÂÚ[\Y][ÎÛNÈÜXÚ]NÈ[Ú][ÛÜXÚ]HM\ÎÂX^]ÚYÎÈZ[^È[KZZYÚKNÂÞ\ÚYÝÎÌØJJNÂÝ\ÝÎY[ÂBÛÛ\\ÚXHÈÜXÚ]NNÈBÛÛ\[YÈÜXÚ]NNÈÚ[\Y][Î]]ÎÈBÛÛ\\ZXY\ÂY[ÎLMÂÜ\XÝÛN\ÛÛYØJLLMLÎKMJNÂBÛÛ\\ZXY\ÝÛÈÈÛÛÜÙÈ\Ü^NØÚÎÈÛ\Ú^NMÈX\Ú[XÝÛNÈBÛÛ\YÈÂ\Ü^N[[KXØÚÎÈÛ\Ú^N\ÈÛ]ÙZYÚ
+ÌÈY[Î
+ÜÂÜ\\Y]\Î
+ÈX\Ú[XÝÛN
+\È]\\ÜXÚ[ÎÜÂBÛÛ\\XÙHÈY[ÎLMMÈBÛÛ\\\ÙXÝ[ÛÂX\Ú[XÝÛNLÂBÛÛ\\\ÙXÝ[Û\ÝXÚ[ÈX\Ú[XÝÛNÈBÛÛ\\\ÙXÝ[Û[X[ÂÛ\Ú^N\ÈÛ]ÙZYÚ
+ÌÈ^][ÙÜN\\Ø\ÙNÈ]\\ÜXÚ[ÎÂX\Ú[XÝÛNÜÂBÛÛ\\\]Y\Ý[ÛÂÛ\Ú^NLÜÈÛ]ÙZYÚ
+ÈÛ\Ý[N][XÎÂÛÛÜÙÈ[KZZYÚKÂY[ÎLÈX\Ú[
+ÂXÚÙÜÝ[ØJLKNLKÍ
+NÂÜ\[YÜÛÛYÙÂÜ\\Y]\Î
+
+ÂBÛÛ\\\Ø[HÂÛÛÜÙ
+ÌMÌNÈÛ\Ú^NLK\È[KZZYÚK
+NÂY[Î
+LÂXÚÙÜÝ[ØJLLËLLË
+NÂÜ\[YÛÛYØJLLËLLË
+NÂÜ\\Y]\Î
+
+ÂBÛÛ\\X^Ø\ÙHÂÛÛÜÌÍÎNNÈÛ\Ú^NLK\È[KZZYÚK
+NÂY[Î
+LÂXÚÙÜÝ[ØJ
+LLKMLË
+NÂÜ\[YÛÛYØJ
+LLKMLË
+NÂÜ\\Y]\Î
+
+ÂBÛÛ\\Y\ØÈÂÛÛÜÎMLØÈÛ\Ú^NL\È[KZZYÚK
+NÂBÛÛ\][\ÈÈX\Ú[]Ü
+\ÈY[Ë[YMÈÛ\Ú^NL\ÈÛÛÜÎMLØÈBÛÛ\][\ÈHÈX\Ú[XÝÛNÈBÛÛ\ÛÜÙKXÂÜÚ][ÛXÛÛ]NÈÜÈYÚLÂXÚÙÜÝ[ÛNÈÜ\ÛNÈÛÛÜÍ
+ÍMMNÈÛ\Ú^NMÂÝ\ÛÜÚ[\È[KZZYÚNÈ\Ü^NÛNÂBÛÛ\[YÛÜÙKXÈ\Ü^NØÚÎÈBÛÛ\ÛÜÙKXÝ\ÈÛÛÜÙLNÈB[Ë[X[ÂÛY[Z[N	ÔÙYÁ½U$°ÍåÍÑ´µÕ¤°Í¹ÌµÍÉ¥ì(½¹ÐµÍ¥éèåÁàì½¹ÐµÝ¥¡ÐèÜÀÀì±ÑÑÈµÍÁ¥¹èÄ¸ÉÁàì(ÑáÐµÑÉ¹Í½É´èÕÁÁÉÍì¥±°èÈàÌÌÐàìÁ½¥¹ÑÈµÙ¹ÑÌè¹½¹ì(ô(¹¹ÑÈµÑáÐì(½¹Ðµµ¥±äèM½U$°ÍåÍÑ´µÕ¤°Í¹ÌµÍÉ¥ì(ÑáÐµ¹¡½Èèµ¥±ì½µ¥¹¹ÐµÍ±¥¹è¹ÑÉ°ì(Á½¥¹ÑÈµÙ¹ÑÌè¹½¹ì(ô(¼¨EÕÍÑ¥½¸¥¹¥Ñ½È½Ð¨¼(¹Äµ½Ðì(Á½¥¹ÑÈµÙ¹ÑÌè¹½¹ì(ÑÉ¹Í¥Ñ¥½¸è½Á¥ÑäÀ¸ÍÌì(ô(ð½ÍÑå±ø(ð½¡ø(ñ½äø((ñ¥Ø±ÍÌô¡ÈµÈø(ñ ÄùMÕÁÁ±äQ´MÑÉÑä5Àð½ Äø(ñÀùDÈÈÀÈØP!½Ü½ÕÈÝ½É¬±ÉÌÕÀÑ¼ÕÍ¥¹ÍÌ½©Ñ¥ÙÌð½Àø(ð½¥Øø((ñ¥Ø¥ô¹ÙÌø(ñÍÙ¥ôµÀÙ¥Ý	½àô´ÄÀÀ´àÀÄÐÀÀäØÀøð½ÍÙø(ð½¥Øø((ñ¥Ø±ÍÌô±¹ø(ñ¥Ø±ÍÌô±¹µÑ¥Ñ±ù=©Ñ¥ÙÌð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´øñ¥Ø±ÍÌô±¹µ½ÐÍÑå±ô­É½Õ¹èÍàÉØìøð½¥ØøñÍÁ¸ù<Äè
+½µÁÑ¥Ñ¥Ù%¹Ñ°AÉ¥¥¹ð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´øñ¥Ø±ÍÌô±¹µ½ÐÍÑå±ô­É½Õ¹èÄÁäàÄìøð½¥ØøñÍÁ¸ù<ÈèA±Ñ½É´M±ð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´øñ¥Ø±ÍÌô±¹µ½ÐÍÑå±ô­É½Õ¹èáÕØìøð½¥ØøñÍÁ¸ù<ÌèÁÈ%¹ÑÉÑ¥½¹Ìð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´ÍÑå±ôµÉ¥¸µÑ½ÀèÙÁàìøñ¥Ø±ÍÌô±¹µ±¥¹ÍÑå±ô­É½Õ¹èØÐÜÐáìøð½¥ØøñÍÁ¸ù¥ÉÐ±¥¹¬ð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´øñ¥Ø±ÍÌô±¹µ±¥¹Í¡øð½¥ØøñÍÁ¸ù
+É½ÍÌµ½°±¥¹¬ð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´ÍÑå±ôµÉ¥¸µÑ½ÀèÙÁàìøñ¥Ø±ÍÌô±¹µ½ÐÍÑå±ô­É½Õ¹èÈÐìÝ¥Ñ èáÁàì¡¥¡ÐèáÁàì½ÉÈµÉ¥ÕÌèÔÀìøð½¥ØøñÍÁ¸ù!ÌÍÑÉÑ¥ÅÕÍÑ¥½¸ð½ÍÁ¸øð½¥Øø(ñ¥Ø±ÍÌô±¹µ¥Ñ´ÍÑå±ô½¹ÐµÍ¥éèÄÁÁàì½±½ÈèØÐÜÐáìµÉ¥¸µÑ½ÀèÑÁàìù
+±¥¬¹½Ñ¼Á¥¸¥ÑÌÑ¥°Éð½¥Øø(ð½¥Øø((ñ¥Ø±ÍÌô½¹ÑÉ½±Ìø(ñÕÑÑ½¸½¹±¥¬ôé½½µ	Ñ¸ Ä¸Ì¤ø¬ð½ÕÑÑ½¸ø(ñÕÑÑ½¸½¹±¥¬ôé½½µ	Ñ¸ À¸ÜÜ¤øµ¥¹ÕÌìð½ÕÑÑ½¸ø(ñÕÑÑ½¸½¹±¥¬ôÉÍÑY¥Ü ¤ÍÑå±ô½¹ÐµÍ¥éèÄÉÁàí½¹ÐµÝ¥¡ÐèÜÀÀìøàÈÝÈìð½ÕÑÑ½¸ø(ñ¥Ø±ÍÌô¡¥¹ÐùMÉ½±°Ñ¼é½½´µ¥½ÐìÉÑ¼Á¸ð½¥Øø(ð½¥Øø((ñ¥Ø±ÍÌôÑ½½±Ñ¥À¥ôÑ½½±Ñ¥Àø(ñÕÑÑ½¸±ÍÌô±½ÍµÑ¸½¹±¥¬ôÕ¹Á¥¹Q½½±Ñ¥À ¤øÑ¥µÌìð½ÕÑÑ½¸ø(ñ¥Ø¥ôÑ¥Àµ½¹Ñ¹Ðøð½¥Øø(ð½¥Øø((ñÍÉ¥ÁÐø)½¹ÍÐÍÙô½Õµ¹Ð¹Ñ±µ¹Ñ	å% µÀ¤ì)½¹ÍÐÑ½½±Ñ¥Àô½Õµ¹Ð¹Ñ±µ¹Ñ	å% Ñ½½±Ñ¥À¤ì)½¹ÍÐÑ¥Á
+½¹Ñ¹Ðô½Õµ¹Ð¹Ñ±µ¹Ñ	å% Ñ¥Àµ½¹Ñ¹Ð¤ì)±ÐÁ¥¹¹9½ô¹Õ±°ì((¼¼
+¹ÑÈ¹É¥¤)½¹ÍÐ
+`ôØÀÀ°
+dôÐÀÀì)½¹ÍÐHÄôÄÐÀì¼¼=-HÉ¥¹)½¹ÍÐHÈôÌÄÀì¼¼½ÕÌÉÉ¥¹)½¹ÍÐHÌôÐäÀì¼¼]½É¬¥Ñ´É¥¹()½¹ÍÐôì(±Õèìµ¥¸èÍàÉØ°±¥¡ÐèØÁÕ°¥¹¥ÐèäÍÕ°±½ÜèÉ Ôä°ÄÌÀ°ÈÐØ°À¸ÌÔ¤°Ñ	èÄÜÈÔÔÐ°ÑèäÍÕô°(µÉ±èìµ¥¸èÄÁäàÄ°±¥¡ÐèÌÑÌää°¥¹¥ÐèÙÝÜ°±½ÜèÉ ÄØ°ÄàÔ°ÄÈä°À¸ÌÔ¤°Ñ	èÀÈÉÈÈ°ÑèÙÝÜô°(Ù¥½±Ðèìµ¥¸èáÕØ°±¥¡ÐèÜá°¥¹¥ÐèÑÕ°±½ÜèÉ ÄÌä°äÈ°ÈÐØ°À¸ÌÔ¤°Ñ	èÅÅÑ°ÑèÑÕô°)ôì()Õ¹Ñ¥½¸¡¤ìÉÑÕÉ¸¨5Ñ ¹A$¼ÄàÀìô)Õ¹Ñ¥½¸áä¡¹±°É¥ÕÌ¤ìÉÑÕÉ¸ìàè
+`¬É¥ÕÌ¨5Ñ ¹½Ì¡¡¹±¤¤°äè
+d¬É¥ÕÌ¨5Ñ ¹Í¥¸¡¡¹±¤¤ôìô((¼¼RRR Q]%Q EUMQ%=9L°AI=	15L°9	UM%9ML
+MLRRR )½¹ÍÐÑôì(½­ÉÌèl(ì¥è¼Ä°¹±è´äÀ°½±½Èè±Õ°±°è
+½µÁÑ¥Ñ¥Ù%¹Ñ±q¸å¹µ¥AÉ¥¥¹°ÍÕè<Ä°(Ñ¥ÀèÍÑ±¥Í ½µÁÑ¥Ñ¥Ù¹±åÍ¥ÌA%Ì°±¥ÙÈ1½¹Q¬
+½µÁÑ¥Ñ¥Ù%¹Í¥¡ÑÌÁÉÑ¹ÉÍ¡¥ÀA$°¹Ù±¥Ñå¹µ¥ÁÉ¥¥¹ÉÕ±ÌÝ¥Ñ È´Ô±¹ÉÌ¸°(¥ÑµÌél-HÄè	Í±¥¹½µÁÑ¥Ñ¥Ù¹±åÍ¥ÌA%Ì±¹ÈA=YÌ°-HÈèY±¥Ñå¹µ¥ÁÉ¥¥¹ÉÕ±ÌÝ¥Ñ È´Ô±¹ÉÌtô°(ì¥è¼È°¹±èÌÀ°½±½ÈèµÉ±°±°èMÕÁÁ±äAÉÑ¹Éq¹A±Ñ½É´M±°ÍÕè<È°(Ñ¥ÀèMÕÁÁ½ÉÐÍ4´ÈÕ4ÅÕ½ÑÌ½µ½¹Ñ °µ¥¹Ñ¥¸à¬Ù±½¥ÑäÁ½¥¹ÑÌ½ÍÁÉ¥¹Ð°¹ÉÕ1½¹Q¬½¹½É¥¹É½´ÐÝ­ÌÑ¼ÄÝ¬¸°(¥ÑµÌél-HÄèÍ4´ÈÕ4ÅÕ½ÑÌ½µ½¹Ñ Ù¥M±AÉ½ÕÑÌA$°-HÈèà¬ÍÑ½ÉäÁ½¥¹ÑÌ½ÍÁÉ¥¹ÐÙ±½¥Ñä°-HÌè=¹½É¥¹ÐÝ­ÌHÄÝ¬tô°(ì¥è¼Ì°¹±èÄÔÀ°½±½ÈèÙ¥½±Ð°±°è½ÉÑ¥ä
+½ÉÙ¥q¹ÁÈ%¹ÑÉÑ¥½¹Ì°ÍÕè<Ì°(Ñ¥Àè%¹Ñ¥äÜ´ÄÀ¥É¹Ñ¥Ñ¥¹±¹ÈÁÉ½¥±ÑÑÉ¥ÕÑÌ¹¡¥ÙÜÔÁÉ½¥±½µÁ±Ñ¹ÍÌÙ¥$µÍÍ¥ÍÑÑ¹É¥¡µ¹Ð¸°(¥ÑµÌél-HÄèÜ´ÄÀ¥É¹Ñ¥Ñ¥¹ÁÉ½¥±ÑÑÉ¥ÕÑÌ°-HÈèÜÔÁÉ½¥±½µÁ±Ñ¹ÍÌÙ¥$¹É¥¡µ¹Ðtô°(t°((½ÕÌèl(ì¥èÄ°ÁÉ¹Ðè¼Ä°¹±è´ÄÄÀ°½±½Èè±Õ°±°èAÉ¥¥¹IÕ±Íq¹É¡¥ÑÑÕÉ°(Ñ¥ÀèIÍ¥¸ÁÉ¥¥¹ÉÕ±ÌÑµ½°½È¥¹Ñ±±¥¹ÐÉÕ±É½µµ¹Ñ¥½¹Ì¹±¥µ¥¹Ñ±Ð¥±Á¹¹¥Ì¸°(¥ÑµÌélMUA)A´ÄÀÌèAÉ¥¥¹IÕ±ÌIÙµÀ¡¥Í½ÙÉä¤°MUA)A´äÄè©ÕÍÑÈ5ÍÌ%¹ÁÕÑÌ¡9Ü¤°MU@´ÄÀÔÈè1½¹AÉ¥ÈÉÕ±Ì½Ì±¥¹­¥¹¡%¸AÉ½ÉÍÌ¤°MU@´ÄÀØÌè©ÕÍÑÈ¥±ÑµÁ±ÑÕÁ±½¡
+½IÙ¥Ü¤tô°(ì¥èÈ°ÁÉ¹Ðè¼Ä°¹±è´Øà°½±½Èè±Õ°±°è
+½µÁÑ¥Ñ¥Ù¹±åÍ¥Íq¸1=L¥Í½ÙÉä°(Ñ¥ÀèáÁ±½É1=L½
+I4¥¹ÑÉÑ¥½¸½ÁÁ½ÉÑÕ¹¥Ñ¥Ì¹Í±¥¹½µÁÑ¥Ñ¥Ù¹±åÍ¥ÌA%Ì¸°(¥ÑµÌélMÑ UaH½µÁÑ¥Ñ¥ÙÀ¹±åÍ¥Ì°1½¹AÉ¥ÈA$ÕÑ ÁÉ½Éµ¹½ÁÑ¥µ¥éÑ¥½¸°1=L½
+I4¥¹ÑÉÑ¥½¸¥Í½ÙÉäå½¹1
+±½Õtô°(ì¥èÌ°ÁÉ¹Ðè¼È°¹±èà°½±½ÈèµÉ±°±°èM=ÈA±Ñ½Éµq¹5½É¹¥éÑ¥½¸°(Ñ¥Àè1äÁ½ÉÑ°ÁÉÑ¥½¸°IÑÌÈµ¥ÉÑ¥½¸°¹M=È½µÁ±¥¹¸IÑÌÈ¥Ì±½­¥¹M=ÈQåÁ%$¸°(¥ÑµÌélMUA)A´àäèIÑÌÈ±¥ÐÍ¡¥Ð°MUA)A´äØè1½¹Q¬Ñ5½±¥¹°MU@´ÄÀÐä¼ÄÀÔÀèM=È½µÁ±¥¹ÑÌ°MU@´ÄÀÔäè=±Á½ÉÑ°ÁÉ¥¥¹¥¹¥Ì°MU@´ääàè1¹È5¹ÈÑÑÉ¹ÍÈ°MUA)A´ÄÀÜ¼ÄÄàèQ ÐÍÕÉ¥Ñätô°(ì¥èÐ°ÁÉ¹Ðè¼È°¹±èÔÐ°½±½ÈèµÉ±°±°è=¹½É¥¹q¹ÕÑ½µÑ¥½¸°(Ñ¥ÀèÙ±ÕÑÝ½É­±½ÝÌ¹ÕÑ½µÑÑ¼ÕÐ½¹½É¥¹É½´ÐÝ­ÌÑ¼ÄÝ¬¸°(¥ÑµÌélMUA)A´äÜèAÉÍ¥¹%µÁÉ½Ùµ¹ÑÌA Ä¡±¥ÙÉä¤°MUA)A´äàèÕÑÕÉ½AÉÍ¥¹¡¥Í½ÙÉä¤°MU@´ÄÀÔàèU¹¥ÙÉÍ°AÉÍÈ¼pÌA=¡
+½IÙ¥Ü¤°MUA)A´ÄÀäèÕÑ½µÑM¥µÁ±Ì°MUA)A´ÄÄÀèEÕ½Ñ1½QÍÑ¥¹°MUA)A´ÄÀÈè=¹½É¥¹%µÁÉ½Ùµ¹ÑÌ¡±¥ÙÉä¤°AÕ±¥Ñ½È¹¡¹µ¹ÑÌ¡MU@´ÄÀÔØ°
+½IÙ¥Ü¤tô°(ì¥èÔ°ÁÉ¹Ðè¼Ì°¹±èÄÈà°½±½ÈèÙ¥½±Ð°±°èAÉ½ÕÑq¹áÁ¹Í¥½¸°(Ñ¥ÀèáÁ¹µÉ­ÑÁ±Ý¥Ñ !½!1=°M
+H±½¹Ì°¹ÅÍÐ¼É¹±¥¸ÍÕÁÁ½ÉÐ¸°(¥ÑµÌélMUA)A´ÄÀÀè!½!1=AÉÍ¥¹¡9Ü¤°MUA)A´ÄÄÌèM
+H±½¹Ì°MUA)A´ÄÄÈèÅÍÐÉ¹±¥¸ÍÕÁÁ½ÉÐ°MUA)A´ÄÀÐè%¹ÍÐÙ¥IÑÌÈ°MU@´ÄÀØÀè!1=ÍÁ¥­¡%¸AÉ½ÉÍÌ¤°µÉ¥¸±½¬°EPtô°(ì¥èØ°ÁÉ¹Ðè¼Ì°¹±èÄÜÐ°½±½ÈèÙ¥½±Ð°±°è1¹ÈAÉ½¥±q¸A½ÉÑ°°(Ñ¥Àè¹É¥ ±¹ÈÁÉ½¥±Ì°¥µÁÉ½ÙÁ½ÉÑ°U`°¹áÁ½ÍÉÜÉÑÑÑ¼ÁÉÑ¹ÉÌ¸°(¥ÑµÌélMUA)A´äÀè1½¹Q¬A½ÉÑ°E½0¡±¥ÙÉä¤°MUA)A´äÌèáÁ½ÍÉÜÉÑÍ¡Ð½11AÑ°MU@´äàÐèA½ÉÑ°¬U$¡%¸AÉ½ÉÍÌ¤°MU@´ÄÀÄàèUÍÈ±Ñ¥½¸¡¹±¥¹¡%¸AÉ½ÉÍÌ¤°$µÍÍ¥ÍÑ±¹ÈÁÉ½¥±¹É¥¡µ¹Ðtô°(t°((Ý½É¬èl(¼¼Ä¡¥±É¸(ì¥èÜÄ°ÁÉ¹ÐèÄ°¹±è´ÄÈà°½±½Èè±Õ°±°èAÉ¥¥¹IÕ±Íq¹IÙµÀ°(ÅÕÍÑ¥½¸è!½Ü¼Ýµ­ÁÉ¥¥¹ÉÕ±µ¹µ¹ÐÍ±±¹ÉÉ½ÈµÁÉ½½ü°(ÁÉ½±´è5¹¥¹AÉ¥¥¹IÕ±Ì¥Ì¥¹¥¥¹ÐP±Ð¥±µ½°°¹¼Õ±¬¥Ð°¹¼É½ÕÁ¥¹äÑåÁ¸°(¥é
+ÍèAÉ¥¥¹ÉÕ±ÌÑ½Õ ÙÉäÉÑ¥ÍÁ±å¸ÉÉ½ÉÌ¥ÉÑ±ä¥µÁÐÙÉÑ¥ÍÈÑÉÕÍÐ¹ÉÙ¹ÕÕÉä¸	Õ±¬¥Ð±½¹ÍÙÌøÔ¡ÉÌ½Ý¬½È5Ì¸°(Ñ¥ÀèIÍ¥¸ÁÉ¥¥¹ÉÕ±Ì¥¹ÑÉP¥µÁÉ½ÙÕÍ¥±¥Ñä°ÉÕÉÉ½ÉÌ°ÍÕÁÁ½ÉÐ½µÁ±àÉÕ±±½¥¸
+ÕÉÉ¹Ñ±ä¥¸¥Í½ÙÉä¡MUA)A´ÄÀÌ¤¸ô°(ì¥èÜÄØ°ÁÉ¹ÐèÄ°¹±è´ÄÄÈ°½±½Èè±Õ°±°è
+±½Í¥¹q¹AH
+½µÁ±¥¹°(ÅÕÍÑ¥½¸è!½Ü¼Ý¹ÍÕÉAH±Õ±Ñ¥½¹ÌµÐIhÉÅÕ¥Éµ¹ÑÌü°(ÁÉ½±´è
+±½Í¥¹Ì¹½Ð±Õ±Ñ¥¸AH½ÈàµåÈ½ÍÐ½±½¸PIh½µÁ±¥¹À±ä	Éå¸¹½¹¥Éµä5É¬I½Í¹É¡½µÁ±¥¹¤¸°(¥é
+Íè9½¸µ½µÁ±¥¹ôÉÕ±Ñ½ÉäÉ¥Í¬¸Q½µ½pÌÌÜÀ±½Í¥¹¹Ì±ÍÍ¥¥Ñ¥½¸¸%µÁÑÌ1½¹AÉ¥ÈÕÉä¹!U±¥¹µÁÁ¥¹¸¥áÌÑÉÕÍÐÝ¥Ñ ½µÁ±¥¹µÍ¹Í¥Ñ¥ÙÙÉÑ¥ÍÉÌ¸°(Ñ¥ÀèIh½µÁ±¥¹Àè±½Í¥¹Ì¹½Ð±Õ±Ñ¥¸AH½ÈàµåÈ½ÍÐ½±½¸¸	Éå¸±°5É¬I½Í¹É¡½µÁ±¥¹¤½¹¥Éµ¸Q½µ½pÌÌÜÀ±½Í¥¹¹Ì±ÍÍ¥¥Ñ¥½¸¸%µÁÑÌ1½¹AÉ¥ÈÕÉä¹!U±¥¹µÁÁ¥¹¥¸ÁÉ¥¥¹ÉÕ±Ì¸ô°(ì¥èÜÈ°ÁÉ¹ÐèÄ°¹±è´äØ°½±½Èè±Õ°±°è©ÕÍÑÈQ½½±Íq¸5ÍÌ%¹ÁÕÑÌ°(ÅÕÍÑ¥½¸è!½Ü¼Ý±¥µ¥¹Ñµ¹Õ°Ñ¹ÑÉä½ÈÁÉ¥¥¹©ÕÍÑµ¹ÑÌü°(ÁÉ½±´èÉ¥Ù¥¹ÁÉ¥¥¹©ÕÍÑµ¹ÑÌÉ½´ÉÑÍ¡ÑÌÉÅÕ¥ÉÌµ¹Õ°ÉÙ¥Ü½Ñµ¹ÑÉä¸°(¥é
+Íè	Õ±¬©ÕÍÑÈ¹ÑÉäÉÁ±ÌÑ¥½ÕÌÁÈµ±¹Èµ¹Õ°Ý½É¬¸¥±ÑµÁ±ÑÕÁ±½¡MU@´ÄÀØÌ¤¥Ì¥µµ¥ÑÑ¥µÍÙ¥¹Ì½È5Ìµ¹¥¹ÔÀ¬©ÕÍÑÉÌ¸°(Ñ¥Àè©ÕÍÑÈ¥±ÑµÁ±ÑÕÁ±½¡MU@´ÄÀØÌ°¥¸½ÉÙ¥Ü¤¹Õ±¬©ÕÍÑÈ¹ÑÉä¡MUA)A´äÄ¤Ñ¼ÉÁ±Ñ¥½ÕÌµ¹Õ°¹ÑÉä¸ô°((¼¼È¡¥±É¸(ì¥èÜÌ°ÁÉ¹ÐèÈ°¹±è´àÀ°½±½Èè±Õ°±°è9½Ñ½MÁIÑq¹MÕÁÁ½ÉÐ°(ÅÕÍÑ¥½¸è!½Ü¼ÝÕ¹±½¬¹½ÑÉÑ½ÍÁÁÉ¥¥¹Ý¥Ñ¡½ÕÐµ¹Õ°ÉÕ±µÁÁ¥¹ü°(ÁÉ½±´èÉ¥Ù¥¹ÁÉ½ÕÐ½¹ÍÑÉ¥¹ÑÌ¡ÉÕ±Ì¤É½´ÁÉ½ÕÐ¹µÌÉÅÕ¥ÉÌµ¹Õ°ÉÙ¥Ü½Ñµ¹ÑÉä¸°(¥é
+Íè
+½µÁÑ¥Ñ¥ÙÁÉ¥ÑäÀP5½ÉÑ ±Éä½ÉÌÑ¡¥Ì¸%¹ÙÍÑ½ÉÌ±¥­M°±½¹Á½Ð°	ÑÑÈ°A¹¹å5°AI5±ÉäÁÉ½Ù¥ÍÁÁÉ¥¥¹¸U¹±½­Ì±½ÝÈÉÑÌ½ÈÍµ±°µ±¹±½¹Ì¡ÑÑÈ½¹ÍÕµÈáÁÉ¥¹¤¸°(Ñ¥Àè¹±¹½ÑÉÑ¡ÍÁÁÉ¥¥¹¤½ÈÍµ±°µ±¹±½¹Ì¸Y±¥ÑäMÑ Ì¡¥ µ¥µÁÐ¸5½ÉÑ ±ÉäÍÕÁÁ½ÉÑÌ¥ÐP½µÁÑ¥Ñ¥ÙÁÉ¥ÑäÀ¸%¹ÙÍÑ½ÉÌ±¥­M°±½¹Á½Ð°	ÑÑÈ°A¹¹å5°AI5±Éä½ÈÑ¡´¸MUA)A´àÄ¡9½ÑIÑ¼MÁM¡Ð¤¥¸¥Í½ÙÉä¸%µÁÑÌÉÑÌÈ°ÁÉÍ¥¹°¹Ñµ½±¥¹¸ô°(ì¥èÜÐ°ÁÉ¹ÐèÈ°¹±è´ØÐ°½±½Èè±Õ°±°èUaH
+½µÁÑ¥Ñ¥Ùq¹À¹±åÍ¥Ì°(ÅÕÍÑ¥½¸è!½Ü¼ÝÅÕ¹Ñ¥äÝ¡ÉÝpÉ¡¥¹½µÁÑ¥Ñ½ÉÌ¹Ý¡ÉÝ±ü°(ÁÉ½±´è9¼ÍåÍÑµÑ¥Í±¥¹½½µÁÑ¥Ñ¥ÙÁ¥±¥Ñ¥ÌP¥Í¥½¹ÌÍ½¸¹½Ñ°¹½ÐÑ¸°(¥é
+ÍèMÑ¡pÌÉÍÉ ±ÉäÙ±¥Ñ¹½ÑÉÑÌ­äÀ¸MÑÉÕÑÕÉ½µÁÑ¥Ñ¥Ù¥¹Ñ°¥¹½ÉµÌÁÉ¥½É¥Ñ¥éÑ¥½¸½ÄÀÁ¬¬ÉÙ¹Õ½ÁÁ½ÉÑÕ¹¥Ñ¥Ì¹¡±ÁÌ±ÉÍ¡¥À©ÕÍÑ¥ä¥¹ÙÍÑµ¹Ð¸°(Ñ¥ÀèMÑ UaH¥¹ÑÉÙ¥ÝÌ¹±åé¥¹1½¹Q ¹5½ÉÑPÑÕÉ½µÁÉ¥Í½¸°A$Á¥±¥Ñ¥Ì°ÁÉ¥¥¹µ½±Ì°¹U`ÁÑÑÉ¹Ì¸MÑ Ù±¥Ñ¹½ÑÉÑÌ­äÕ¥±¥¹±½¬¸ô°(ì¥èÜÄÔ°ÁÉ¹ÐèÈ°¹±è´Ðà°½±½Èè±Õ°±°è1½¹AÉ¥ÈA%q¸1=L¥Í½ÙÉä°(ÅÕÍÑ¥½¸è!½Ü¼ÝáÁ¹½ÕÈ¥¹ÑÉÑ¥½¸ÍÕÉå½¹1
+±½Õü°(ÁÉ½±´èA$ÁÉ½Éµ¹¹ÕÑ ±¥µ¥ÑÑ¥½¹Ì½¹ÍÑÉ¥¸ÁÉÑ¹È¥¹ÑÉÑ¥½¹Ìì1=L½
+I4áÁ±½ÉÑ¥½¸¥Ì¹Í¹Ð¸°(¥é
+Íè1=L½
+I4¥¹ÑÉÑ¥½¹ÌÕ¹±½¬ÁÈ±¹ÈÉ±Ñ¥½¹Í¡¥ÁÌ¹ÍÑ¥­¥ÈÁÉÑ¹ÉÍ¡¥ÁÌ¸±½¹Á½Ð±ÉäÉÅÕÍÑ¥¹AÉÑ¹ÉÍ¡¥ÁÌA$ÍÌ¸	É½ÈÍÕÉô¡ÉÈÑ¼¡ÕÉ¸¸°(Ñ¥ÀèA$ÕÑ ½ÁÑ¥µ¥éÑ¥½¸°ÉÍÁ½¹ÍÑ¥µ¥µÁÉ½Ùµ¹ÑÌ°¹É±äáÁ±½ÉÑ¥½¸½1=L½
+I4¥¹ÑÉÑ¥½¹Ìå½¹1
+±½Õ¸ô°((¼¼Ì¡¥±É¸(ì¥èÜÄà°ÁÉ¹ÐèÌ°¹±è´ÈÈ°½±½ÈèµÉ±°±°è$ØQ½½±¥¹q¸¡Ù¥¸¤°(ÅÕÍÑ¥½¸è!½Ü¼Ý±ÉÑ¹¥¹É¥¹½ÕÑÁÕÐÝ¥Ñ¡½ÕÐ¥¹¡½Õ¹Ðü°(ÁÉ½±´è¹¥¹É¥¹Ù±½¥Ñä½¹ÍÑÉ¥¹äµ¹Õ°½¡¹Ì°AHÉÙ¥Üå±Ì°¹½ÍÉÍÉ ¸°(¥é
+ÍèÙ¥¸±Éä¹ÉÑ¥¹AIÌ°ÉÕ¹¹¥¹½ÍÉÍÉ °¹¥¹ÙÍÑ¥Ñ¥¹½ÑÑ±¹­Ì¡½Õ¹µÄµÁ¤¡¥¹±åÉÌ¤¸1ÉÌ¥ÉÑ±äÑ¼à¬ÁÑÌ½ÍÁÉ¥¹ÐÙ±½¥Ñä-H¸iÉ¼¥¹Éµ¹Ñ°¡½Õ¹Ð½ÍÐ¸°(Ñ¥Àè$µ±ÉÑÙ±½Áµ¹ÐÕÍ¥¹Ù¥¸½ÈÕÑ½µÑ½¥áÌ°AH¹ÉÑ¥½¸°¹½ÍÉÍÉ ¸M½°µ½ÐAPµ¼ä¡ÁÉ¥°Ì¤¸M=@½È$µ¹ÉÑAIÌÍÑ±¥Í¡Ý¥Ñ ¹¥¹É¥¹¸Ù¥¸±Í¼ÕÍ½ÈÁÉ¥¥¹ÉÕ±Ì±ä¥¹ÙÍÑ¥Ñ¥½¸¡½Õ¹µÄµÁ¤¡¥¹±åÉÌÌ½ÑÑ±¹¬¤¸1ÉÌÑ¼<ÈÙ±½¥Ñä-H à¬ÁÑÌ½ÍÁÉ¥¹Ð¤¸ô°(ì¥èÜÔ°ÁÉ¹ÐèÌ°¹±è´Ø°½±½ÈèµÉ±°±°èIÑÌÈ5¥ÉÑ¥½¹q¸M=ÈQÌ°(ÅÕÍÑ¥½¸è!½Ü¼Ý±¥µ¥¹ÑÑ¡M=È±½­ÈÝ¡¥±µ½É¹¥é¥¹½ÕÈÉÑÁ±Ñ½É´ü°(ÁÉ½±´è±äµ±½¹Ñ¬ÉÁ¼¥ÌÍÕÉ¥Ñä±¥¥±¥Ñä±½­¥¹M=È½µÁ±¥¹¸IÑÌÈ¥ÑÉÑ¥½¸¥Ì¥µÁäØ¹Ù¥É½¹µ¹ÐÍÍ¥¥±¥Ñä¸°(¥é
+ÍèM=ÈQåÁ%$ÉÑ¥¥Ñ¥½¸¥Ì¡É±¥¹P±½­Ì¹ÑÉÁÉ¥Í±Ì¸IÑÌÈµ¥ÉÑ¥½¸Õ¹±½­Ì±°½Ý¹ÍÑÉ´µ½É¹¥éÑ¥½¸¡Ñµ½±¥¹°ÁÉÍ¥¹°¹ÜÁÉ½ÕÐÑåÁÌ¤¸°(Ñ¥ÀèIÑÌÈ±¥ÐÍ¡¥Ð¡MUA)A´àä¤±½­¥¹M=ÈQåÁ%$¸MUA)A´àÐ¡IÑÌÈ¥Í½ÙÉä¤¥¸¥Í½ÙÉä¸M=È½µÁ±¥¹ÑÌèMU@´ÄÀÔÀ¡5D½1½¹Q¬ÉÁ½Ì¤½¹°MU@´ÄÀÐä¡	@ÉÁ½Ì¤%¸AÉ½ÉÍÌ¸ô°(ì¥èÜØ°ÁÉ¹ÐèÌ°¹±èÄÀ°½±½ÈèµÉ±°±°èA½ÉÑ°ÁÉÑ¥½¹q¸Ñ5½±¥¹°(ÅÕÍÑ¥½¸è!½Ü¼Ý½µµ¥ÍÍ¥½¸Ñ¡½±Á½ÉÑ°Ý¥Ñ¡½ÕÐ¥ÍÉÕÁÑ¥¹±¥¹Ðµ¹ÉÌü°(ÁÉ½±´è¹¥¹ÉÌ½¹pÐ¡ÙÁÉÉÅÕ¥Í¥ÑÕ¹ÉÍÑ¹¥¹Ñ¼Õ½È¥¹½É´É¡¥ÑÑÕÉ°¥µÁÉ½Ùµ¹ÑÌ¸
+±¥¹Ðµ¹ÉÌÍÑ¥±°ÉÅÕ¥ÉÍÌÑ¼±äU$ÕÉ¥¹µ¥ÉÑ¥½¸¸°(¥é
+Íè=ÁÉÑ¥½¹°½ÙÉ¡±½­ä±äÑ Ð¸1¬½Ù¥Í¥¥±¥Ñä¥¹Ñ¼ÉÙ¹ÕäIÑM¡Ð¸Ñµ½±¥¹Ý½É¬¥ÌÁÉÉÅÕ¥Í¥Ñ½ÈÙÉäµ½É¹¥éÑ¥½¸¥¹¥Ñ¥Ñ¥Ù½Ý¹ÍÑÉ´¸°(Ñ¥Àè=±Á½ÉÑ°ÁÉÑ¥½¸°ÁÉ¥¥¹¥¹¥ÌÉ±½Ñ¥½¸¡MU@´ÄÀÔä°UP¤°1¹È5¹ÈÑÑÉ¹ÍÈ¡MU@´ääà°UP¤°¹1½¹Q¬Ñµ½°À¥Ù¡MUA)A´äØ°±¥ÙÉä¤¸1ä%4Éµ½Ù°½È½Õµ¹Ð5¹È¡MU@´ÄÀØÈ¤½¹¸ô°(ì¥èÜÜ°ÁÉ¹ÐèÌ°¹±èÈÐ°½±½ÈèµÉ±°±°èQ Ðq¹%¹É!É¹¥¹°(ÅÕÍÑ¥½¸è!½Ü¼ÝÍåÍÑµÑ¥±±äÉÕÑ¡ÍÕÉ¥ÑäÍÕÉÉü°(ÁÉ½±´è1½¹Ñ­pÌÍÑ¬¡Ì¹ÕµÉ½ÕÌ½ÕÑÑ¹Õ¹ÕÍÁ¹¹¥Ì¸°(¥é
+Íè=ÕÑÑÁ¹¹¥ÌôÙÕ±¹É¥±¥ÑäáÁ½ÍÕÉ¸	±½­ÌM=È½µÁ±¥¹¹Í±½ÝÌÙÉäÑÕÉ±¥ÙÉä¸
+¥É±
+'I!µ¥ÉÑ¥½¸ÉÕÌ
+$½ÍÑÌ¹¥µÁÉ½ÙÌ`¸°(Ñ¥Àè
+¥É±
+'I!µ¥ÉÑ¥½¸°YÕËHÌÕÁÉ°±ä%4Éµ½Ù°°Á¹¹äÕÁÉÌ°ÙÕ±¹É¥±¥ÑäÁÑ¡¥¹¡MUA)A´ÄÀÜ¼ÄÄà¤¸ô°((¼¼Ð¡¥±É¸(ì¥èÜà°ÁÉ¹ÐèÐ°¹±èÐÀ°½±½ÈèµÉ±°±°èAÉÍ¥¹A¥Á±¥¹q¸¡A Ä¬ÕÑÕÉ¤°(ÅÕÍÑ¥½¸è!½Ü¼Ýµ­ÉÑÍ¡ÐÁÉÍ¥¹Ý½É¬Ý¥Ñ¡½ÕÐÕÍÑ½´½ÁÈ±¹Èü°(ÁÉ½±´èáÑÉÑ¥¹ÁÉ½ÕÐÉÑÑ±ÌÐÉ¥ÑÉÉäÄ±½Ñ¥½¹ÌÉÅÕ¥ÉÌÕÍÑ½´ÁÉ½Éµµ¥¹±½¥¸áÑÉÑ¥¹¹½Éµ±¥é¹±ÑÑ¹ÁÉ½ÕÐÉÑÌ¥Ì¹½ÐÍÑ¹É¥é¸°(¥é
+ÍèÙÉä¹Ü±¹ÈÉÅÕ¥ÉÌåÌ½ÕÍÑ½´ÁÉÍÈ¹¥¹É¥¹¸U¹¥ÙÉÍ°ÁÉÍ¥¹ô¹ÈµéÉ¼µÉ¥¹°½ÍÐÁÈ¹Ü±¹È¸¥ÉÑ±ä¹±ÌÑ¡ÐÝ­ÌHÄÝ¬½¹½É¥¹-H¸°(Ñ¥ÀèA¡ÍÄÁÉÍ¥¹¥µÁÉ½Ùµ¹ÑÌ¥¸±¥ÙÉä¸ÕÑÕÉ½AÉÍ¥¹¥¸¥Í½ÙÉäPpÌÕ¹¥ÙÉÍ°ÁÉÍÈA=°±á¥±É¡¥ÑÑÕÉ°)M=8½LÌÍÑ½É°ÁÉÍÈ¹ Ñ½½°¸ô°(ì¥èÜä°ÁÉ¹ÐèÐ°¹±èÔØ°½±½ÈèµÉ±°±°èAÕ±¥Ñ½Èq¹M¥µÁ±Ì°(ÅÕÍÑ¥½¸è!½Ü¼ÝÉµ½Ùµ¹Õ°M±¬µÍÍÑÁÌÉ½´ÁÉÑ¹È½¹½É¥¹ü°(ÁÉ½±´è=¹½É¥¹U%Ì¼¹½ÐÉ±ÐÑ¡ÕÉÉ¹ÐÝ½É­±½ÜPM¥µÁ±ÌÍÑ¥±°ÉÕ¸Ñ¡É½Õ µ¹Õ°M±¬ÉÅÕÍÑÌ¸°(¥é
+ÍèÕÑ½µÑ¥¹M¥µÁ±Ì±¥µ¥¹ÑÌµ¹Õ°M±¬µÍ½ÑÑ±¹¬¸AÕ±¥Ñ½ÈÕÑ½µÑ½Ý¹±½ÌÉÕ4Ñ½¥°äøÌ¡ÉÌ½Ý¬¸	½Ñ ¥ÉÑ±äÕÐ½¹½É¥¹Ñ¥µ¸°(Ñ¥ÀèAÕ±¥Ñ½ÈÕÑ½µÑÉÑÍ¡Ð½Ý¹±½Ì¸ÕÑ½µÑM¥µÁ±Ì¡MUA)A´ÄÀä¤Ñ¼Éµ½Ùµ¹Õ°M±¬µÍÁÉ½ÍÌ½È	@¥¹ÙÍÑ½ÈÉÅÕÍÑÌ¸ô°(ì¥èÜÄÀ°ÁÉ¹ÐèÐ°¹±èÜÀ°½±½ÈèµÉ±°±°èM±QÍÑ¥¹q¹AÉ½ÍÌXÈ°(ÅÕÍÑ¥½¸è!½Ü¼ÝÁÉ½Ù½ÕÈÁ±Ñ½É´¸¡¹±É¤½½´ü°(ÁÉ½±´è]±¬½¹¥¹Ñ¡Ð1½¹Ñ­pÌÍÑ¬¸ÍÕÉÙ¥Ù½½´¥¸ÑÉ¥¸°(¥é
+ÍèQÉÐèÍ4´ÈÕ4ÅÕ½ÑÌ½µ½¹Ñ ¸É¤½½´½Õ±Ô´ÄÁàÑÉ¥½ÙÉ¹¥¡Ð¸¥±ÕÉô±½ÍÐÉÙ¹Õ°ÉÉÑÌ°¹ÙÉÑ¥ÍÈÑÉÕÍÐÉ½Í¥½¸¸1½ÑÍÑ¥¹ÁÉ½Ù¥ÌÑ¡½¹¥¹Ñ¼ÍäåÌÑ¼É½ÝÑ ¸°(Ñ¥Àè5DA$±½ÑÍÑ¥¹½ÈÍ4´ÈÕ4ÅÕ½ÑÌ½µ½¹Ñ ¸AÉÑ¹È½¹½É¥¹XÈÍ¥¸ÁÁÉ½Ù¥¸DÈÍ¥é¥¹¸=¹½ÉL½
+LÑ¼ÁÕ±¥Ñ¥½¸½Ý¹±½È¸ô°((¼¼Ô¡¥±É¸(ì¥èÜÄÄ°ÁÉ¹ÐèÔ°¹±èÄÄÈ°½±½ÈèÙ¥½±Ð°±°è!½!1=
+q¹
+Á¥±¥Ñ¥Ì°(ÅÕÍÑ¥½¸è!½Ü¼ÝáÁ¹¥¹Ñ¼¡½µÅÕ¥ÑäÝ¥Ñ¡½ÕÐÉÕ¥±¥¹Ñ¡ÁÉ¥¥¹¹¥¹ü°(ÁÉ½±´è=ÕÈÑµ½°¹ÁÉ¥¥¹¹¥¹¹pÐ½µµ½Ñ¡½µÅÕ¥Ñä±½¹Ì¸°(¥é
+Íè¥ÉÐÉÙ¹Õè1½ÝÈÈÁ¬¬É!½µÈÁ¬¸à±¹ÉÌÍÁ¥¹¹¥¹½¸!1=É½´LÍ¥¸!½µÅÕ¥Ñä¥ÌÉ½Ý¥¹µÉ­ÐÍµ¹ÐP¥ÉÍÐµµ½ÙÈÙ¹Ñ¥¸½ÕÈµÉ­ÑÁ±¸°(Ñ¥Àè!1=ÍÁ¥­°EPÍÕÁÁ½ÉÐ°µÉ¥¸±½¬¥¹ÍÑ¥½¸°1½ÝÈ½É!½µÁÉÍÉÌ¸¥ÉÐÉÙ¹Õè1½ÝÈÈÁ¬°É!½µÈÁ¬¸à±¹ÉÌÍÁ¥¹¹¥¹½¸!1=É½´LÍ¥¸MU@´ÄÀÜÌ¡1½¹AÉ¥È!Õ±ÐÙ±ÕÌÕÁÑ¤Q¼¼¸1½ÝÈ!1=ÁÉÍÈ¡MU@´ÄÀÔÜ¤¥¸UP¸ô°(ì¥èÜÄÈ°ÁÉ¹ÐèÔ°¹±èÄÌÀ°½±½ÈèÙ¥½±Ð°±°è9ÜAÉ½ÕÑq¹QåÁÌ°(ÅÕÍÑ¥½¸è!½Ü¼ÝÍÕÁÁ½ÉÐM
+H¹µÕ±Ñ¤µ±¥¸ÁÉ½ÕÑÌ¥¸½ÕÈÕÉÉ¹ÐÉ¡¥ÑÑÕÉü°(ÁÉ½±´èMåÍÑµÌ¹pÐ¥É¹Ñ¥ÑÅÍÐÙÌÉ¹±¥¸!1=
+ÌPÕÍ¥¹ÉÑÕÉä¥ÍÍÕÌ¸9¼M
+H±½¸ÍÕÁÁ½ÉÐ¸°(¥é
+ÍèMÕ¸]ÍÐ½ÁÁ½ÉÑÕ¹¥ÑäèÄÀÁ¬¬½µ¼ÉÙ¹Õ¸M
+H½È¥¹ÙÍÑµ¹ÐÁÉ½ÁÉÑ¥ÌôÕ¹ÉÍÉÙµÉ­Ð¸ÅÍÐ¼É¹±¥¸¥É¹Ñ¥Ñ¥½¸¥áÌÉÑÕÉä½Èá¥ÍÑ¥¹Ù½±Õµ¹Õ¹±½­Ì¹ÜÙÉÑ¥ÍÈÍµ¹ÑÌ¸°(Ñ¥ÀèM
+H±½¹Ì½È¥¹ÙÍÑµ¹ÐÁÉ½ÁÉÑ¥Ì¡MUA)A´ÄÄÌ¤°ÅÍÐÉ¹±¥¸ÍÕÁÁ½ÉÐ¡MUA)A´ÄÄÈ¤PÍåÍÑµÌ¹pÐ¥É¹Ñ¥ÑÅÍÐÙÌÉ¹±¥¸!1=
+ÌÕÍ¥¹ÉÑÕÉä¥ÍÍÕÌ¸MÕ¸]ÍÐ½ÁÁ½ÉÑÕ¹¥Ñä ÄÀÁ¬¬½µ¼¤¸IÑÌÈ¥¹ÍÑ¥½¸ÁÑ¡Ýä¡MUA)A´ÄÀÐ¤¸ô°(ì¥èÜÄÜ°ÁÉ¹ÐèÔ°¹±èÄÐà°½±½ÈèÙ¥½±Ð°±°èAÉµÁÁÉ½Ù°q¹1
+±½ÕM¡¥Ð°(ÅÕÍÑ¥½¸è!½Ü¼ÝÍ½É1
+±½ÕÝ½É¬Ý¡¥±µ¥¹Ñ¥¹¥¹ÍÕÁÁ±äµÍ¥ÁÉ¥½É¥Ñ¥Ìü°(ÁÉ½±´è1
+±½Õ¹±¹È¥¹ÑÉÑ¥½¹ÌÍ¡¥Ñ¥¹Ñ¼MÕÁÁ±ä¥¸DÈÝ¥Ñ¡½ÕÐ±È½Ý¹ÉÍ¡¥Àµ½°¸°(¥é
+Íè±½¹Á½ÐÉÅÕÍÑ¥¹AÉÑ¹ÉÍ¡¥ÁÌA$ÍÌ¸MÁÉµÁÁÉ½Ù°¥Ì±¥¡Ð±¥ÐÝ¥Ñ ¡¥ É±Ñ¥½¹Í¡¥ÀÕÁÍ¥¸Q½µ¼¥¹ÑÉÑ¥½¸¥¸Á¥Á±¥¹¸ÁÈ¥¹ÑÉÑ¥½¹ÌôÍÑ¥­¥È±¹ÈÉ±Ñ¥½¹Í¡¥ÁÌ¸°(Ñ¥Àè1
+±½Õ¹±¹È¥¹ÑÉÑ¥½¹ÌÍ¡¥Ñ¥¹Ñ¼MÕÁÁ±ä¥¸DÈÁÈµ¥±ä¸AÉµÁÁÉ½Ù°Ý½É¬Ý¥Ñ M¡±¥¡Ð±¥Ð¤°Q½µ¼¥¹ÑÉÑ¥½¸Á¥Á±¥¹¸±½¹Á½ÐÉÅÕÍÑ¥¹AÉÑ¹ÉÍ¡¥ÁÌA$ÍÌ¸
+½¹¹ÑÌÑ¼1=L½
+I4¥Í½ÙÉä¹ÁÈ±¹ÈÉ±Ñ¥½¹Í¡¥ÁÌ¸ô°((¼¼Ø¡¥±É¸(ì¥èÜÄÌ°ÁÉ¹ÐèØ°¹±èÄØÐ°½±½ÈèÙ¥½±Ð°±°èA½ÉÑ°U`q¹E½0¥áÌ°(ÅÕÍÑ¥½¸è!½Ü¼Ý¥Ù½ÁÌÑµÌÑ¡Ù¥Í¥¥±¥ÑäÑ¡ä¹Ý¥Ñ¡½ÕÐÑ¡±äü°(ÁÉ½±´èIÕÑ¥½¹Ì¥¸½ÁÉÑ¥½¹°½ÙÉ¡±½­ä±äÑ Ð¸1¬½Ù¥Í¥¥±¥Ñä¥¹Ñ¼ÉÙ¹ÕäIÑM¡Ð¸°(¥é
+ÍèILÙ±ÕÙ¥Í¥¥±¥Ñä¹±ÌÑµÉ¥Ù¸±¹ÈÁÉ¥½É¥Ñ¥éÑ¥½¸¸¥±äILÕÁÑµ½¹¥Ñ½É¥¹ÉÕÌµ¥ÍÍ¥¹ÍÑ¥½¸¥±ÕÉÌ¸A½ÉÑ°E½0¥áÌÉÕÍÕÁÁ½ÉÐÑ¥­ÑÌÉ½´±¥¹Ðµ¹ÉÌ¸°(Ñ¥Àè1½¹Q¬A½ÉÑ°E½0¥µÁÉ½Ùµ¹ÑÌ¡MUA)A´äÀ°¥¸±¥ÙÉä¤°¬U$°ÕÍÈ±Ñ¥½¸¡¹±¥¹°Õ±ÐÑåÁÕÁÑÌ¸ô°(ì¥èÜÄÐ°ÁÉ¹ÐèØ°¹±èÄàØ°½±½ÈèÙ¥½±Ð°±°èAÉ½¥±¹É¥¡µ¹Ñq¸QÉ¹ÍÁÉ¹ä°(ÅÕÍÑ¥½¸è!½Ü¼ÝÐÑ¼ÜÔÁÉ½¥±½µÁ±Ñ¹ÍÌÝ¥Ñ¡½ÕÐµ¹Õ°Ñ¹ÑÉäü°(ÁÉ½±´è1¹ÈÁÉ½¥±ÌÉ¥¹½µÁ±ÑP±¥µ¥Ñ¥¹µÉ­ÑÁ±¥É¹Ñ¥Ñ¥½¸¹½¹ÍÕµÈ¥Í¥½¸µµ­¥¹¸°(¥é
+Íè$µÍÍ¥ÍÑ¹É¥¡µ¹Ð¸Í±É½ÍÌ¡Õ¹ÉÌ½±¹ÉÌ¸Ü´ÄÀ¥É¹Ñ¥Ñ¥¹ÑÑÉ¥ÕÑÌôÍÑÉ½¹È±¹ÈµÑ¡¥¹°ÑÑÈ½¹ÍÕµÈÑÉÕÍÐ°¹¡¥¡È½¹ÙÉÍ¥½¸¸°(Ñ¥Àè$µÍÍ¥ÍÑ±¹ÈÁÉ½¥±¹É¥¡µ¹Ð½ÈÜÔ½µÁ±Ñ¹ÍÌ¸áÁ½ÍÉÜÉÑÍ¡Ð¹11AÑ¥¸
+±¥¹ÐA½ÉÑ°¡MUA)A´äÌ¤¸ô°(t°((É½ÍÌèl(lÜà°ÜÄÄt°¼¼AÉÍ¥¹H!1=(lÐ°Øt°¼¼=¹½É¥¹HA½ÉÑ°(lÜä°ÜÄÄt°¼¼AÕ±¥Ñ½ÈH!1=(lÄ°Ìt°¼¼AÉ¥¥¹HA±Ñ½É´(lÜÌ°ÜÄÈt°¼¼9½ÑIÑH9ÜAÉ½ÕÐQåÁÌ(lÜÄÜ°Èt°¼¼AÉµÁÁÉ½Ù°½1
+±½ÕH
+½µÁÑ¥Ñ¥Ù¹±åÍ¥Ì1=L¥Í½ÙÉä(lÜÄà°Ðt°¼¼$ØQ½½±¥¹H=¹½É¥¹ÕÑ½µÑ¥½¸(lÜÄØ°ÜØt°¼¼
+±½Í¥¹½AHHÑ5½±¥¹(t°)ôì((¼¼RRR 
+=5AUQA=M%Q%=9LRRR )½¹ÍÐÁ½Ìôíôì)Ñ¹½­ÉÌ¹½É ¡¸ôøÁ½Ím¸¹¥tôáä¡¸¹¹±°HÄ¤¤ì)Ñ¹½ÕÌ¹½É ¡¸ôøÁ½Ím¸¹¥tôáä¡¸¹¹±°HÈ¤¤ì)Ñ¹Ý½É¬¹½É ¡¸ôøÁ½Ím¸¹¥tôáä¡¸¹¹±°HÌ¤¤ì((¼¼RRR MY!1AILRRR )Õ¹Ñ¥½¸¹Ì¡Ñ¤ìÉÑÕÉ¸½Õµ¹Ð¹ÉÑ±µ¹Ñ9L ¡ÑÑÀè¼½ÝÝÜ¹ÜÌ¹½É¼ÈÀÀÀ½ÍÙ°Ñ¤ìô()½¹ÍÐ±±1¥¹Ìômtì)½¹ÍÐ¹½
+½¹¹Ìôíôì)½¹ÍÐ¹½±Ìôíôì)½¹ÍÐ½¹¹AÉÌôíôì)Õ¹Ñ¥½¸ÑÉ¬¡¥°¥à¤ì¥ ¹½
+½¹¹Ím¥t¤¹½
+½¹¹Ím¥tômtì¹½
+½¹¹Ím¥t¹ÁÕÍ ¡¥à¤ìô)Õ¹Ñ¥½¸ÑÉ­AÈ¡¥°ÁÉ%¤ì¥ ½¹¹AÉÍm¥t¤½¹¹AÉÍm¥tô¹ÜMÐ ¤ì½¹¹AÉÍm¥t¹¡ÁÉ%¤ìô()Õ¹Ñ¥½¸ÉÝ
+ÕÉÙ¡àÄ°äÄ°àÈ°äÈ°½±½È°¥Í
+É½ÍÌ°É½µ%°Ñ½%¤ì(½¹ÍÐµàô¡àÄ¬àÈ¤¼È°µäô¡äÄ¬äÈ¤¼Èì(½¹ÍÐàôàÈ´àÄ°äôäÈ´äÄì(½¹ÍÐ±¸ô5Ñ ¹ÍÅÉÐ¡à©à¬ä©ä¤ì(½¹ÍÐ¹ô¥Í
+É½ÍÌüÀ¸ÄÔèÀ¸Ààì(½¹ÍÐàÄôµà´ä¨¹°äÄôµä¬à¨¹ì((½¹ÍÐÀô¹Ì ÁÑ ¤ì(À¹ÍÑÑÑÉ¥ÕÑ °4íàÅô°íäÅôDíàÅô°íäÅôíàÉô°íäÉõ¤ì(À¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­°½±½È¤ì(À¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­µÝ¥Ñ °¥Í
+É½ÍÌüÄ¸ÔèÈ¤ì(À¹±ÍÍ1¥ÍÐ¹ ½¹¸¤ì(¥¡¥Í
+É½ÍÌ¤À¹±ÍÍ1¥ÍÐ¹ É½ÍÌ¤ì(ÍÙ¹ÁÁ¹
+¡¥±¡À¤ì((½¹ÍÐ¥àô±±1¥¹Ì¹±¹Ñ ì(±±1¥¹Ì¹ÁÕÍ ¡À¤ì(ÑÉ¬¡É½µ%°¥à¤ì(ÑÉ¬¡Ñ½%°¥à¤ì(ÑÉ­AÈ¡É½µ%°Ñ½%¤ì(ÑÉ­AÈ¡Ñ½%°É½µ%¤ì)ô()Õ¹Ñ¥½¸¡¥¡±¥¡Ñ9½¡¥¤ì(¥¡¹½
+½¹¹Ím¥t¤¹½
+½¹¹Ím¥t¹½É ¡¤ôø±±1¥¹Ím¥t¹±ÍÍ1¥ÍÐ¹ ¡¥¡±¥¡Ð¤¤ì(¥¡½¹¹AÉÍm¥t¤½¹¹AÉÍm¥t¹½É ¡Á¥ôøì¥¡¹½±ÍmÁ¥t¤¹½±ÍmÁ¥t¹±ÍÍ1¥ÍÐ¹ É±Ñµ±½Ü¤ìô¤ì)ô)Õ¹Ñ¥½¸Õ¹¡¥¡±¥¡Ñ9½¡¥¤ì(¥¡¹½
+½¹¹Ím¥t¤¹½
+½¹¹Ím¥t¹½É ¡¤ôø±±1¥¹Ím¥t¹±ÍÍ1¥ÍÐ¹Éµ½Ù ¡¥¡±¥¡Ð¤¤ì(¥¡½¹¹AÉÍm¥t¤½¹¹AÉÍm¥t¹½É ¡Á¥ôøì¥¡¹½±ÍmÁ¥t¤¹½±ÍmÁ¥t¹±ÍÍ1¥ÍÐ¹Éµ½Ù É±Ñµ±½Ü¤ìô¤ì)ô()Õ¹Ñ¥½¸Õ¹Á¥¹Q½½±Ñ¥À ¤ì(¥¡Á¥¹¹9½¤Õ¹¡¥¡±¥¡Ñ9½¡Á¥¹¹9½¤ì(Á¥¹¹9½ô¹Õ±°ì(Ñ½½±Ñ¥À¹±ÍÍ1¥ÍÐ¹Éµ½Ù Ù¥Í¥±°Á¥¹¹¤ì)ô()Õ¹Ñ¥½¸ÉÝ9½¡¥°à°ä°Ü° °Éà°¥±°°±½Ü°±±QáÐ°ÍÕQáÐ°Ñ¥Á!Ñµ°°½¹ÑM¥é°¥ÍÉ¬¤ì(½¹ÍÐô¹Ì ¤ì(¹±ÍÍ1¥ÍÐ¹ ¹½¤ì((½¹ÍÐÉÐô¹Ì ÉÐ¤ì(ÉÐ¹ÍÑÑÑÉ¥ÕÑ à°à´Ü¼È¤ìÉÐ¹ÍÑÑÑÉ¥ÕÑ ä°ä´ ¼È¤ì(ÉÐ¹ÍÑÑÑÉ¥ÕÑ Ý¥Ñ °Ü¤ìÉÐ¹ÍÑÑÑÉ¥ÕÑ ¡¥¡Ð° ¤ì(ÉÐ¹ÍÑÑÑÉ¥ÕÑ Éà°Éà¤ì(ÉÐ¹ÍÑÑÑÉ¥ÕÑ ¥±°°¥±°¤ì(¥¡±½Ü¤ÉÐ¹ÍÑÑÑÉ¥ÕÑ ¥±ÑÈ°É½ÀµÍ¡½Ü ÀÍÁàÄÙÁàí±½Ýô¥¤ì(¹ÁÁ¹
+¡¥±¡ÉÐ¤ì((½¹ÍÐÑáÑ¥±°ô¥ÍÉ¬üÅÈäÍèì(½¹ÍÐÍÕ¥±°ô¥ÍÉ¬üÉ ÌÀ°ÐÄ°Ôä°À¸Ô¤èÉ ÈÔÔ°ÈÔÔ°ÈÔÔ°À¸ÔÔ¤ì(½¹ÍÐ±¥¹Ìô±±QáÐ¹ÍÁ±¥Ð q¸¤ì(½¹ÍÐ± ô½¹ÑM¥é¬Ìì(½¹ÍÐÑ½Ñ± ô±¥¹Ì¹±¹Ñ ¨± ¬¡ÍÕQáÐüÄÐèÀ¤ì(½¹ÍÐÍäôä´Ñ½Ñ± ¼È¬± ¼Èì((±¥¹Ì¹½É  ¡±¸°¤¤ôøì(½¹ÍÐÐô¹Ì ÑáÐ¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ à°à¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ä°Íä¬¤¨± ¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÍ¥é°½¹ÑM¥é¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ¥±°°ÑáÑ¥±°¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÝ¥¡Ð°ØÀÀ¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ÑáÐµ¹¡½È°µ¥±¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½µ¥¹¹ÐµÍ±¥¹°¹ÑÉ°¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹Ðµµ¥±ä°M½U$°ÍåÍÑ´µÕ¤°Í¹ÌµÍÉ¥¤ì(Ð¹ÍÑå±¹Á½¥¹ÑÉÙ¹ÑÌô¹½¹ì(Ð¹ÑáÑ
+½¹Ñ¹Ðô±¸ì(¹ÁÁ¹
+¡¥±¡Ð¤ì(ô¤ì(¥¡ÍÕQáÐ¤ì(½¹ÍÐÐô¹Ì ÑáÐ¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ à°à¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ä°Íä¬±¥¹Ì¹±¹Ñ ¨± ¬Ì¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÍ¥é°½¹ÑM¥é´È¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ¥±°°ÍÕ¥±°¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ÑáÐµ¹¡½È°µ¥±¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ½µ¥¹¹ÐµÍ±¥¹°¹ÑÉ°¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹Ðµµ¥±ä°M½U$°ÍåÍÑ´µÕ¤°Í¹ÌµÍÉ¥¤ì(Ð¹ÍÑå±¹Á½¥¹ÑÉÙ¹ÑÌô¹½¹ì(Ð¹ÑáÑ
+½¹Ñ¹ÐôÍÕQáÐì(¹ÁÁ¹
+¡¥±¡Ð¤ì(ô((ÍÙ¹ÁÁ¹
+¡¥±¡¤ì(¹½±Ím¥tôì((¼¼!½ÙÈ¥¹ÑÉÑ¥½¹Ì(¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍ¹ÑÈ° ¤ôøì(¥¡Á¥¹¹9½¤ÉÑÕÉ¸ì¼¼½¸Ð½ÙÉÉ¥Á¥¹¹Ñ½½±Ñ¥À(Ñ¥Á
+½¹Ñ¹Ð¹¥¹¹É!Q50ôÑ¥Á!Ñµ°ì(Ñ½½±Ñ¥À¹±ÍÍ1¥ÍÐ¹ Ù¥Í¥±¤ì(¡¥¡±¥¡Ñ9½¡¥¤ì(ô¤ì(¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍµ½Ù°ôøì(¥¡Á¥¹¹9½¤ÉÑÕÉ¸ì(½¹ÍÐÁôÄàì(±Ð±Ðô¹±¥¹Ñ`¬Áì(±ÐÑ½Àô¹±¥¹Ñd´ÄÀì(¥¡±Ð¬ÌàÀøÝ¥¹½Ü¹¥¹¹É]¥Ñ ¤±Ðô¹±¥¹Ñ`´ÌàÀ´Áì(¥¡Ñ½À¬ÈØÀøÝ¥¹½Ü¹¥¹¹É!¥¡Ð¤Ñ½ÀôÝ¥¹½Ü¹¥¹¹É!¥¡Ð´ÈÜÀì(Ñ½½±Ñ¥À¹ÍÑå±¹±Ðô±Ð¬Áàì(Ñ½½±Ñ¥À¹ÍÑå±¹Ñ½ÀôÑ½À¬Áàì(ô¤ì(¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍ±Ù° ¤ôøì(¥¡Á¥¹¹9½¤ÉÑÕÉ¸ì(Ñ½½±Ñ¥À¹±ÍÍ1¥ÍÐ¹Éµ½Ù Ù¥Í¥±¤ì(Õ¹¡¥¡±¥¡Ñ9½¡¥¤ì(ô¤ì((¼¼
+±¥¬Ñ¼Á¥¸(¹Ù¹Ñ1¥ÍÑ¹È ±¥¬°¡¤ôøì(¹ÍÑ½ÁAÉ½ÁÑ¥½¸ ¤ì(¥¡Á¥¹¹9½ôôô¥¤ì(Õ¹Á¥¹Q½½±Ñ¥À ¤ì(ÉÑÕÉ¸ì(ô(¥¡Á¥¹¹9½¤Õ¹¡¥¡±¥¡Ñ9½¡Á¥¹¹9½¤ì(Á¥¹¹9½ô¥ì(Ñ¥Á
+½¹Ñ¹Ð¹¥¹¹É!Q50ôÑ¥Á!Ñµ°ì(Ñ½½±Ñ¥À¹±ÍÍ1¥ÍÐ¹ Ù¥Í¥±°Á¥¹¹¤ì(¡¥¡±¥¡Ñ9½¡¥¤ì(¼¼A½Í¥Ñ¥½¸¹È±¥¬(½¹ÍÐÁôÄàì(±Ð±Ðô¹±¥¹Ñ`¬Áì(±ÐÑ½Àô¹±¥¹Ñd´ÄÀì(¥¡±Ð¬ÌàÀøÝ¥¹½Ü¹¥¹¹É]¥Ñ ¤±Ðô¹±¥¹Ñ`´ÌàÀ´Áì(¥¡Ñ½À¬ÌÀÀøÝ¥¹½Ü¹¥¹¹É!¥¡Ð¤Ñ½ÀôÝ¥¹½Ü¹¥¹¹É!¥¡Ð´ÌÄÀì(Ñ½½±Ñ¥À¹ÍÑå±¹±Ðô±Ð¬Áàì(Ñ½½±Ñ¥À¹ÍÑå±¹Ñ½ÀôÑ½À¬Áàì(ô¤ì)ô((¼¼
+±¥¬­É½Õ¹Ñ¼¥Íµ¥ÍÌÁ¥¹¹Ñ½½±Ñ¥À)½Õµ¹Ð¹Ù¹Ñ1¥ÍÑ¹È ±¥¬°¡¤ôøì(¥¡Á¥¹¹9½Ñ½½±Ñ¥À¹½¹Ñ¥¹Ì¡¹ÑÉÐ¤¤ì(Õ¹Á¥¹Q½½±Ñ¥À ¤ì(ô)ô¤ì((¼¼RRR Q==1Q%@!Q50	U%1ILRRR )Õ¹Ñ¥½¸Ñ¥Á!Q51}½­É½ÕÌ¡½¨¤ì(½¹ÍÐô
+m½¨¹½±½Étì(½¹ÍÐ±°ô½¨¹½±½Èôôô±Õü<Äè½¨¹½±½ÈôôôµÉ±ü<Èè<Ìì(±Ð ôñ¥Ø±ÍÌôÑ¥Àµ¡Èùì( ¬ôñÍÁ¸±ÍÌôÑÍÑå±ô­É½Õ¹èí¹Ñ	ôí½±½Èèí¹Ñôøí±±ôð½ÍÁ¸ùì( ¬ôñÍÑÉ½¹øí½¨¹±°¹ÉÁ± ½q¸½°¥ôð½ÍÑÉ½¹ùì( ¬ôð½¥Øùì( ¬ôñ¥Ø±ÍÌôÑ¥Àµ½äùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍøí½¨¹Ñ¥Áôð½¥Øùì(¥¡½¨¹¥ÑµÌ½¨¹¥ÑµÌ¹±¹Ñ ¤ì( ¬ôñÕ°±ÍÌô¥ÑµÌø¬½¨¹¥ÑµÌ¹µÀ¡¤ôøñ±¤øí¥ôð½±¤ù¤¹©½¥¸ ¤¬ð½Õ°øì(ô( ¬ôð½¥Øùì(ÉÑÕÉ¸ ì)ô()Õ¹Ñ¥½¸Ñ¥Á!Q51}Ý½É¬¡½¨¤ì(½¹ÍÐô
+m½¨¹½±½Étì(½¹ÍÐ±°ô½¨¹½±½Èôôô±Õü<Äè½¨¹½±½ÈôôôµÉ±ü<Èè<Ìì(±Ð ôñ¥Ø±ÍÌôÑ¥Àµ¡Èùì( ¬ôñÍÁ¸±ÍÌôÑÍÑå±ô­É½Õ¹èí¹Ñ	ôí½±½Èèí¹Ñôøí±±ôð½ÍÁ¸ùì( ¬ôñÍÑÉ½¹øí½¨¹±°¹ÉÁ± ½q¸½°¥ôð½ÍÑÉ½¹ùì( ¬ôð½¥Øùì( ¬ôñ¥Ø±ÍÌôÑ¥Àµ½äùì((¼¼EÕÍÑ¥½¸Pµ½ÍÐÁÉ½µ¥¹¹Ð(¥¡½¨¹ÅÕÍÑ¥½¸¤ì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸ùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸µ±°ÍÑå±ô½±½ÈèÈÐìùEÕÍÑ¥½¸]É¹ÍÝÉ¥¹ð½¥Øùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÅÕÍÑ¥½¸øí½¨¹ÅÕÍÑ¥½¹ôð½¥Øùì( ¬ôð½¥Øùì(ô((¼¼AÉ½±´ÍÑÑµ¹Ð(¥¡½¨¹ÁÉ½±´¤ì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸ùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸µ±°ÍÑå±ô½±½ÈèàÜÄÜÄìùAÉ½±´ð½¥Øùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÁÉ½±´øí½¨¹ÁÉ½±µôð½¥Øùì( ¬ôð½¥Øùì(ô((¼¼	ÕÍ¥¹ÍÌÍ(¥¡½¨¹¥é
+Í¤ì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸ùì( ¬ôñ¥Ø±ÍÌôÑ¥ÀµÍÑ¥½¸µ±°ÍÑå±ô½±½ÈèÌÑÌääìù	ÕÍ¥¹ÍÌ
+Íð½¥Øùì( ¬ôñ¥Ø±ÍÌôÑ¥Àµ¥éÍøí½¨¹¥é
+Íôð½¥Øùì( ¬ôð½¥Øùì(ô(( ¬ôð½¥Øùì(ÉÑÕÉ¸ ì)ô((¼¼RRR I\RRR ((¼¼I¥¹Ì)mHÄ°HÈ°HÍt¹½É ¡Èôøì(½¹ÍÐô¹Ì ¥É±¤ì(¹ÍÑÑÑÉ¥ÕÑ à°
+`¤ì¹ÍÑÑÑÉ¥ÕÑ ä°
+d¤ì¹ÍÑÑÑÉ¥ÕÑ È°È¤ì(¹ÍÑÑÑÉ¥ÕÑ ¥±°°¹½¹¤ì¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­°ÅÈÔÐÀ¤ì¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­µÝ¥Ñ °Ä¤ì(¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­µÍ¡ÉÉä°Ìà¤ì(ÍÙ¹ÁÁ¹
+¡¥±¡¤ì)ô¤ì((¼¼I¥¹±±Ì)míÈéHÄ°Ðè=	)
+Q%YLô°íÈéHÈ°Ðè=
+ULILô°íÈéHÌ°ÐèQ4]=I,õt¹½É ¡É°ôøì(½¹ÍÐÐô¹Ì ÑáÐ¤ìÐ¹±ÍÍ1¥ÍÐ¹ É¥¹µ±°¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ à°
+`¬ÄÀ¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ä°
+d´É°¹È´à¤ì(Ð¹ÑáÑ
+½¹Ñ¹ÐôÉ°¹Ðì(ÍÙ¹ÁÁ¹
+¡¥±¡Ð¤ì)ô¤ì((¼¼
+¹ÑÈÑáÐ)½¹ÍÐ¹ÑÉ1¥¹Ìôl(ìÑáÐèÄàµ5½¹Ñ Y¥Í¥½¸°Í¥éèÄÈ°Ý¥¡ÐèÜÀÀ°¥±°èÐÜÔÔØä°äè´àô°(ìÑáÐèÉ¥Ù5É­ÑÁ±Y±½¥Ñä°Í¥éèä°Ý¥¡ÐèÐÀÀ°¥±°èÌÌÐÄÔÔ°äèàô°)tì)¹ÑÉ1¥¹Ì¹½É ¡°ôøì(½¹ÍÐÐô¹Ì ÑáÐ¤ìÐ¹±ÍÍ1¥ÍÐ¹ ¹ÑÈµÑáÐ¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ à°
+`¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ä°
+d¬°¹ä¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÍ¥é°°¹Í¥é¤ìÐ¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÝ¥¡Ð°°¹Ý¥¡Ð¤ì(Ð¹ÍÑÑÑÉ¥ÕÑ ¥±°°°¹¥±°¤ì(Ð¹ÑáÑ
+½¹Ñ¹Ðô°¹ÑáÐì(ÍÙ¹ÁÁ¹
+¡¥±¡Ð¤ì)ô¤ì((¼¼MÑ½ÈÍÁÉÑ½ÉÌ)l´ÐÀ°àÀ°ÈÀÁt¹½É ¡ôøì(½¹ÍÐ¥¹¹Èôáä¡°HÄ´ÈÀ¤°½ÕÑÈôáä¡°HÌ¬ÐÀ¤ì(½¹ÍÐ°ô¹Ì ±¥¹¤ì(°¹ÍÑÑÑÉ¥ÕÑ àÄ°¥¹¹È¹à¤ì°¹ÍÑÑÑÉ¥ÕÑ äÄ°¥¹¹È¹ä¤ì(°¹ÍÑÑÑÉ¥ÕÑ àÈ°½ÕÑÈ¹à¤ì°¹ÍÑÑÑÉ¥ÕÑ äÈ°½ÕÑÈ¹ä¤ì(°¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­°ÅÈÔÐÀ¤ì°¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­µÝ¥Ñ °À¸Ô¤ì(°¹ÍÑÑÑÉ¥ÕÑ ÍÑÉ½­µÍ¡ÉÉä°Ðà¤ì(ÍÙ¹ÁÁ¹
+¡¥±¡°¤ì)ô¤ì((¼¼
+½¹¹Ñ¥½¹Ìè=-HH½ÕÌ)Ñ¹½ÕÌ¹½É ¡ôøì(½¹ÍÐÀôÁ½Ím¹ÁÉ¹Ñt°ôÁ½Ím¹¥tì(ÉÝ
+ÕÉÙ¡À¹à°À¹ä°¹à°¹ä°
+m¹½±½Ét¹µ¥¸°±Í°¹ÁÉ¹Ð°¹¥¤ì)ô¤ì((¼¼
+½¹¹Ñ¥½¹Ìè½ÕÌH]½É¬)Ñ¹Ý½É¬¹½É ¡Üôøì(½¹ÍÐÀôÁ½ÍmÜ¹ÁÉ¹Ñt°ôÁ½ÍmÜ¹¥tì(ÉÝ
+ÕÉÙ¡À¹à°À¹ä°¹à°¹ä°
+mÜ¹½±½Ét¹µ¥¸°±Í°Ü¹ÁÉ¹Ð°Ü¹¥¤ì)ô¤ì((¼¼
+É½ÍÌµ½¹¹Ñ¥½¹Ì)Ñ¹É½ÍÌ¹½É  ¡m°t¤ôøì(¥¡Á½ÍmtÁ½Ímt¤ÉÝ
+ÕÉÙ¡Á½Ímt¹à°Á½Ímt¹ä°Á½Ímt¹à°Á½Ímt¹ä°ØÐÜÐá°ÑÉÕ°°¤ì)ô¤ì((¼¼9½ÌèÝ½É¬¥ÑµÌ¡½ÕÑÉµ½ÍÐ°ÉÝ¸¥ÉÍÐ¤)Ñ¹Ý½É¬¹½É ¡Üôøì(½¹ÍÐÀôÁ½ÍmÜ¹¥tì(ÉÝ9½¡Ü¹¥°À¹à°À¹ä°ÄÌÀ°Ðà°ÄÀ°
+mÜ¹½±½Ét¹¥¹¥Ð°¹Õ±°°Ü¹±°°¹Õ±°°Ñ¥Á!Q51}Ý½É¬¡Ü¤°ÄÀ°ÑÉÕ¤ì((¼¼ÅÕÍÑ¥½¸¥¹¥Ñ½È½Ð¡½±¸¤½ÕÑÍ¥Ñ¡¹½(¥¡Ü¹ÅÕÍÑ¥½¸¤ì(½¹ÍÐ½ÑHôÔì(¼¼A½Í¥Ñ¥½¸Ñ¡½ÐÐÑ¡½ÕÑÈ½Ñ¡¹½°Á½¥¹Ñ¥¹ÝäÉ½´¹ÑÈ(½¹ÍÐ¹±ôÜ¹¹±ì(½¹ÍÐ½Ñ`ôÀ¹à¬Øà¨5Ñ ¹½Ì¡¡¹±¤¤ì(½¹ÍÐ½ÑdôÀ¹ä¬Èà¨5Ñ ¹Í¥¸¡¡¹±¤¤ì((½¹ÍÐ½Ðô¹Ì ¥É±¤ì(½Ð¹ÍÑÑÑÉ¥ÕÑ à°À¹à¬¡Ü¹¹±øäÀñðÜ¹¹±ð´äÀü´ØàèØà¤¤ì(½Ð¹ÍÑÑÑÉ¥ÕÑ ä°À¹ä´ÈÀ¤ì(½Ð¹ÍÑÑÑÉ¥ÕÑ È°½ÑH¤ì(½Ð¹ÍÑÑÑÉ¥ÕÑ ¥±°°ÈÐ¤ì(½Ð¹ÍÑÑÑÉ¥ÕÑ ½Á¥Ñä°À¸Ü¤ì(½Ð¹±ÍÍ1¥ÍÐ¹ Äµ½Ð¤ì(ÍÙ¹ÁÁ¹
+¡¥±¡½Ð¤ì((¼¼MÕÑ±ÁÕ±Í¹¥µÑ¥½¸(½¹ÍÐ¹¥´ô¹Ì ¹¥µÑ¤ì(¹¥´¹ÍÑÑÑÉ¥ÕÑ ÑÑÉ¥ÕÑ9µ°½Á¥Ñä¤ì(¹¥´¹ÍÑÑÑÉ¥ÕÑ Ù±ÕÌ°À¸ÔìÀ¸àÔìÀ¸Ô¤ì(¹¥´¹ÍÑÑÑÉ¥ÕÑ ÕÈ°ÍÌ¤ì(¹¥´¹ÍÑÑÑÉ¥ÕÑ ÉÁÑ
+½Õ¹Ð°¥¹¥¹¥Ñ¤ì(½Ð¹ÁÁ¹
+¡¥±¡¹¥´¤ì((¼¼üÑáÐ¥¹Í¥½Ð(½¹ÍÐÅQáÐô¹Ì ÑáÐ¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ à°½Ð¹ÑÑÑÉ¥ÕÑ à¤¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ä°ÁÉÍ±½Ð¡½Ð¹ÑÑÑÉ¥ÕÑ ä¤¤¬À¸Ô¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÍ¥é°Ü¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ½¹ÐµÝ¥¡Ð°àÀÀ¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ¥±°°ÁÄÜÉ¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ÑáÐµ¹¡½È°µ¥±¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ½µ¥¹¹ÐµÍ±¥¹°¹ÑÉ°¤ì(ÅQáÐ¹ÍÑÑÑÉ¥ÕÑ ½¹Ðµµ¥±ä°M½U$°ÍåÍÑ´µÕ¤°Í¹ÌµÍÉ¥¤ì(ÅQáÐ¹ÍÑå±¹Á½¥¹ÑÉÙ¹ÑÌô¹½¹ì(ÅQáÐ¹ÑáÑ
+½¹Ñ¹Ðôüì(ÍÙ¹ÁÁ¹
+¡¥±¡ÅQáÐ¤ì(ô)ô¤ì((¼¼9½Ìè½ÕÌÉÌ)Ñ¹½ÕÌ¹½É ¡ôøì(½¹ÍÐÀôÁ½Ím¹¥tì(ÉÝ9½¡¹¥°À¹à°À¹ä°ÄÔÔ°Ôà°ÄÈ°
+m¹½±½Ét¹±¥¡Ð°¹Õ±°°¹±°°¹Õ±°°Ñ¥Á!Q51}½­É½ÕÌ¡¤°ÄÄ¸Ô°±Í¤ì)ô¤ì((¼¼9½Ìè=-IÌ¡¥¹¹Éµ½ÍÐ°ÉÝ¸±ÍÐÑ¼½¸Ñ½À¤)Ñ¹½­ÉÌ¹½É ¡¼ôøì(½¹ÍÐÀôÁ½Ím¼¹¥tì(ÉÝ9½¡¼¹¥°À¹à°À¹ä°ÄàÀ°Øà°ÄÐ°
+m¼¹½±½Ét¹µ¥¸°
+m¼¹½±½Ét¹±½Ü°¼¹±°°¼¹ÍÕ°Ñ¥Á!Q51}½­É½ÕÌ¡¼¤°ÄÐ°±Í¤ì)ô¤ì((¼¼RRR i==4A8RRR )±ÐÙôìàè´ÄÀÀ°äè´àÀ°ÜèÄÐÀÀ° èäØÀôì)½¹ÍÐ½É¥Yôì¸¸¹Ùôì)±Ð¥ÍA¹¹¥¹ô±Í°Á¹MÑÉÐôíàèÀ±äèÁô°ÙMÑÉÐôíàèÀ±äèÁôì()Õ¹Ñ¥½¸ÁÁ±åY ¤ìÍÙ¹ÍÑÑÑÉ¥ÕÑ Ù¥Ý	½à°íÙ¹áôíÙ¹åôíÙ¹ÝôíÙ¹¡õ¤ìô()Õ¹Ñ¥½¸é½½µÐ¡à°ä°Ñ½È¤ì(½¹ÍÐ¹ÜôÙ¹Ü½Ñ½È°¹ ôÙ¹ ½Ñ½Èì(Ù¹àôà´¡à´Ù¹à¤½Ñ½Èì(Ù¹äôä´¡ä´Ù¹ä¤½Ñ½Èì(Ù¹Üô¹ÜìÙ¹ ô¹ ì(ÁÁ±åY ¤ì)ô()Õ¹Ñ¥½¸é½½µ	Ñ¸¡¤ìé½½µÐ¡Ù¹à¬Ù¹Ü¼È°Ù¹ä¬Ù¹ ¼È°¤ìô)Õ¹Ñ¥½¸ÉÍÑY¥Ü ¤ìÙôì¸¸¹½É¥YôìÁÁ±åY ¤ìô()½¹ÍÐ¹ÙÌô½Õµ¹Ð¹Ñ±µ¹Ñ	å% ¹ÙÌ¤ì)¹ÙÌ¹Ù¹Ñ1¥ÍÑ¹È Ý¡°°ôøì(¹ÁÉÙ¹ÑÕ±Ð ¤ì(½¹ÍÐÉÐôÍÙ¹Ñ	½Õ¹¥¹
+±¥¹ÑIÐ ¤ì(½¹ÍÐµàô¡¹±¥¹Ñ`´ÉÐ¹±Ð¤½ÉÐ¹Ý¥Ñ ¨Ù¹Ü¬Ù¹àì(½¹ÍÐµäô¡¹±¥¹Ñd´ÉÐ¹Ñ½À¤½ÉÐ¹¡¥¡Ð¨Ù¹ ¬Ù¹äì(é½½µÐ¡µà°µä°¹±ÑdðÀüÄ¸ÄÈèÀ¸àä¤ì)ô°íÁÍÍ¥Ùé±Íô¤ì()¹ÙÌ¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍ½Ý¸°ôøì(¥¡¹ÕÑÑ½¸ôôÀ¤ÉÑÕÉ¸ì(¥ÍA¹¹¥¹ôÑÉÕì(Á¹MÑÉÐôíàè¹±¥¹Ñ`°äè¹±¥¹Ñeôì(ÙMÑÉÐôíàèÙ¹à°äèÙ¹åôì(¹ÙÌ¹ÍÑå±¹ÕÉÍ½ÈôÉ¥¹ì)ô¤ì)Ý¥¹½Ü¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍµ½Ù°ôøì(¥ ¥ÍA¹¹¥¹¤ÉÑÕÉ¸ì(½¹ÍÐÉÐôÍÙ¹Ñ	½Õ¹¥¹
+±¥¹ÑIÐ ¤ì(Ù¹àôÙMÑÉÐ¹à´¡¹±¥¹Ñ`´Á¹MÑÉÐ¹à¤½ÉÐ¹Ý¥Ñ ¨Ù¹Üì(Ù¹äôÙMÑÉÐ¹ä´¡¹±¥¹Ñd´Á¹MÑÉÐ¹ä¤½ÉÐ¹¡¥¡Ð¨Ù¹ ì(ÁÁ±åY ¤ì)ô¤ì)Ý¥¹½Ü¹Ù¹Ñ1¥ÍÑ¹È µ½ÕÍÕÀ° ¤ôøì¥ÍA¹¹¥¹ô±Íì¹ÙÌ¹ÍÑå±¹ÕÉÍ½Èôìô¤ì((¼¼Q½Õ )±Ð±ÍÑ¥ÍÐôÀì)¹ÙÌ¹Ù¹Ñ1¥ÍÑ¹È Ñ½Õ¡ÍÑÉÐ°ôøì(¥¡¹Ñ½Õ¡Ì¹±¹Ñ ôôôÄ¤ì¥ÍA¹¹¥¹ôÑÉÕìÁ¹MÑÉÐôíàé¹Ñ½Õ¡ÍlÁt¹±¥¹Ñ`°äé¹Ñ½Õ¡ÍlÁt¹±¥¹ÑeôìÙMÑÉÐôíàéÙ¹à°äéÙ¹åôìô(±Í¥¡¹Ñ½Õ¡Ì¹±¹Ñ ôôôÈ¤ì¥ÍA¹¹¥¹ô±Íì±ÍÑ¥ÍÐô5Ñ ¹¡åÁ½Ð¡¹Ñ½Õ¡ÍlÅt¹±¥¹Ñ`µ¹Ñ½Õ¡ÍlÁt¹±¥¹Ñ`°¹Ñ½Õ¡ÍlÅt¹±¥¹Ñdµ¹Ñ½Õ¡ÍlÁt¹±¥¹Ñd¤ìô)ô°íÁÍÍ¥ÙéÑÉÕô¤ì)¹ÙÌ¹Ù¹Ñ1¥ÍÑ¹È Ñ½Õ¡µ½Ù°ôøì(¹ÁÉÙ¹ÑÕ±Ð ¤ì(¥¡¹Ñ½Õ¡Ì¹±¹Ñ ôôôÄ¥ÍA¹¹¥¹¤ì(½¹ÍÐÉÐôÍÙ¹Ñ	½Õ¹¥¹
+±¥¹ÑIÐ ¤ì(Ù¹àôÙMÑÉÐ¹à´¡¹Ñ½Õ¡ÍlÁt¹±¥¹Ñ`µÁ¹MÑÉÐ¹à¤½ÉÐ¹Ý¥Ñ ¨Ù¹Üì(Ù¹äôÙMÑÉÐ¹ä´¡¹Ñ½Õ¡ÍlÁt¹±¥¹ÑdµÁ¹MÑÉÐ¹ä¤½ÉÐ¹¡¥¡Ð¨Ù¹ ì(ÁÁ±åY ¤ì(ô±Í¥¡¹Ñ½Õ¡Ì¹±¹Ñ ôôôÈ¤ì(½¹ÍÐô5Ñ ¹¡åÁ½Ð¡¹Ñ½Õ¡ÍlÅt¹±¥¹Ñ`µ¹Ñ½Õ¡ÍlÁt¹±¥¹Ñ`°¹Ñ½Õ¡ÍlÅt¹±¥¹Ñdµ¹Ñ½Õ¡ÍlÁt¹±¥¹Ñd¤ì(é½½µÐ¡Ù¹à­Ù¹Ü¼È°Ù¹ä­Ù¹ ¼È°½±ÍÑ¥ÍÐ¤ì±ÍÑ¥ÍÐôì(ô)ô°íÁÍÍ¥Ùé±Íô¤ì)¹ÙÌ¹Ù¹Ñ1¥ÍÑ¹È Ñ½Õ¡¹° ¤ôøì¥ÍA¹¹¥¹ô±Íìô¤ì(ð½ÍÉ¥ÁÐø(ð½½äø(ð½¡Ñµ°ø
