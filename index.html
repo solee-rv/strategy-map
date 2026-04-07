@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supply Team Strategy Map â Q2 2026</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #canvas { width: 100%; height: 100%; position: relative; }
+  svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+  .conn { fill: none; opacity: 0.14; transition: opacity 0.3s, stroke-width 0.3s; }
+  .conn.cross { stroke-dasharray: 6 4; stroke: #64748b; opacity: 0.1; }
+  .conn.highlight { opacity: 0.5; stroke-width: 2.5; }
+
+  .node { cursor: pointer; transition: filter 0.2s; }
+  .node:hover { filter: brightness(1.15) drop-shadow(0 0 8px rgba(255,255,255,0.1)); }
+
+  .header-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    text-align: center; padding: 14px 20px 10px;
+    background: linear-gradient(180deg, rgba(15,23,42,0.95) 0%, rgba(15,23,42,0) 100%);
+  }
+  .header-bar h1 { font-size: 18px; font-weight: 600; color: #f1f5f9; letter-spacing: -0.3px; }
+  .header-bar p { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+  .legend {
+    position: fixed; bottom: 14px; left: 14px;
+    background: rgba(30,41,59,0.9); backdrop-filter: blur(10px);
+    border: 1px solid rgba(100,116,139,0.25); border-radius: 12px;
+    padding: 12px 16px; font-size: 11px; z-index: 10;
+  }
+  .legend-title { font-weight: 600; color: #94a3b8; margin-bottom: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: #cbd5e1; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .legend-line { width: 20px; height: 2px; flex-shrink: 0; }
+  .legend-line.dashed { background: repeating-linear-gradient(90deg, #94a3b8 0, #94a3b8 5px, transparent 5px, transparent 9px); }
+
+  .controls {
+    position: fixed; bottom: 14px; right: 14px; z-index: 10;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .controls button {
+    width: 34px; height: 34px; border-radius: 8px;
+    border: 1px solid rgba(100,116,139,0.25);
+    background: rgba(30,41,59,0.9); backdrop-filter: blur(10px);
+    color: #e2e8f0; font-size: 16px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .controls button:hover { background: rgba(51,65,85,0.9); }
+  .controls .hint { font-size: 9px; color: #475569; text-align: right; margin-top: 2px; }
+
+  .tooltip {
+    position: fixed; background: rgba(15,23,42,0.97); backdrop-filter: blur(12px);
+    border: 1px solid rgba(100,116,139,0.35); border-radius: 10px;
+    padding: 12px 16px; font-size: 12px; color: #e2e8f0;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    max-width: 300px; z-index: 200; line-height: 1.5;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip strong { color: #fff; display: block; margin-bottom: 3px; font-size: 13px; }
+  .tooltip .tag {
+    display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; margin-bottom: 5px; letter-spacing: 0.3px;
+  }
+  .tooltip .items { margin-top: 5px; padding-left: 14px; font-size: 11px; color: #94a3b8; }
+  .tooltip .items li { margin-bottom: 2px; }
+
+  .ring-label {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 9px; font-weight: 700; letter-spacing: 1.2px;
+    text-transform: uppercase; fill: #283348; pointer-events: none;
+  }
+  .center-text {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="header-bar">
+  <h1>Supply Team Strategy Map</h1>
+  <p>Q2 2026 â How our work ladders up to business objectives</p>
+</div>
+
+<div id="canvas">
+  <svg id="map" viewBox="-100 -80 1400 960"></svg>
+</div>
+
+<div class="legend">
+  <div class="legend-title">Objectives</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div><span>O1: Competitive Intel & Pricing</span></div>
+  <div class="legend-item"><div class="legend-dot" style="background:#10b981;"></div><span>O2: Platform Scale</span></div>
+  <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6;"></div><span>O3: Deeper Integrations</span></div>
+  <div class="legend-item" style="margin-top:6px;"><div class="legend-line" style="background:#64748b;"></div><span>Direct link</span></div>
+  <div class="legend-item"><div class="legend-line dashed"></div><span>Cross-goal link</span></div>
+</div>
+
+<div class="controls">
+  <button onclick="zoomBtn(1.3)">+</button>
+  <button onclick="zoomBtn(0.77)">â</button>
+  <button onclick="resetView()" style="font-size:12px;font-weight:700;">â²</button>
+  <div class="hint">Scroll to zoom Â· Drag to pan</div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const svg = document.getElementById('map');
+const tooltip = document.getElementById('tooltip');
+
+// Center and radii â generous spacing
+const CX = 600, CY = 400;
+const R1 = 140;   // OKR ring
+const R2 = 310;   // Focus area ring
+const R3 = 490;   // Work item ring
+
+const C = {
+  blue:    { main:'#3b82f6', light:'#60a5fa', init:'#93c5fd', glow:'rgba(59,130,246,0.35)', tagBg:'#172554', tagFg:'#93c5fd' },
+  emerald: { main:'#10b981', light:'#34d399', init:'#6ee7b7', glow:'rgba(16,185,129,0.35)', tagBg:'#022c22', tagFg:'#6ee7b7' },
+  violet:  { main:'#8b5cf6', light:'#a78bfa', init:'#c4b5fd', glow:'rgba(139,92,246,0.35)', tagBg:'#1e1b4b', tagFg:'#c4b5fd' },
+};
+
+// âââ EXPLICIT ANGLE PLACEMENT âââ
+// Each OKR gets a 120Â° sector. Nodes are placed at explicit angles to avoid overlap.
+// O1: sector [-140, -40]  center -90
+// O2: sector [-20, 80]    center  30
+// O3: sector [100, 200]   center 150
+
+function deg(d) { return d * Math.PI / 180; }
+function xy(angle, radius) { return { x: CX + radius * Math.cos(deg(angle)), y: CY + radius * Math.sin(deg(angle)) }; }
+
+// âââ DATA WITH EXPLICIT ANGLES âââ
+const data = {
+  okrs: [
+    { id:'o1', angle:-90, color:'blue', label:'Competitive Intel\n& Dynamic Pricing', sub:'O1',
+      tip:'Establish competitive analysis APIs, deliver LoanTek Competitive Insights partnership API, and validate dynamic pricing rules with 2-5 lenders.',
+      items:['KR1: Baseline competitive analysis APIs & lender POVs','KR2: Validate dynamic pricing rules with 2-5 lenders'] },
+    { id:'o2', angle:30, color:'emerald', label:'Supply Partner\nPlatform Scale', sub:'O2',
+      tip:'Support 3M-25M quotes/month, maintain 8+ velocity points/sprint, and reduce LoanTek onboarding from 4 weeks to 1 week.',
+      items:['KR1: 3M-25M quotes/month via Scale Products API','KR2: 8+ story points/sprint velocity','KR3: Onboarding 4 weeks â 1 week'] },
+    { id:'o3', angle:150, color:'violet', label:'Fortify Core via\nDeeper Integrations', sub:'O3',
+      tip:'Identify 7-10 differentiating lender profile attributes and achieve 75% profile completeness via AI-assisted data enrichment.',
+      items:['KR1: 7-10 differentiating profile attributes','KR2: 75% profile completeness via AI enrichment'] },
+  ],
+
+  focus: [
+    // O1 focus areas â spread across [-120, -60]
+    { id:'f1', parent:'o1', angle:-110, color:'blue', label:'Pricing Rules\nArchitecture',
+      tip:'Redesign pricing rules data model for intelligent rule recommendations and eliminate flat file dependencies.',
+      items:['SUPJPD-103: Pricing Rules Revamp (Discovery)','SUPJPD-91: Adjuster Mass Inputs (New)','SUP-1052: LoanPricer rules/fees linking (In Progress)','SUP-1063: Adjuster file template & upload (Code Review)'] },
+    { id:'f2', parent:'o1', angle:-68, color:'blue', label:'Competitive Analysis\n& LOS Discovery',
+      tip:'Explore LOS/CRM integration opportunities and baseline competitive analysis APIs.',
+      items:['Seth UXR competitive gap analysis','LoanPricer API auth & performance optimization','LOS/CRM integration discovery beyond LeadCloud'] },
+
+    // O2 focus areas â spread across [0, 60]
+    { id:'f3', parent:'o2', angle:8, color:'emerald', label:'SOC2 & Platform\nModernization',
+      tip:'Legacy portal deprecation, Rates2 migration, and SOC2 compliance. Rates2 is blocking SOC2 Type II.',
+      items:['SUPJPD-89: Rates2 lift & shift','SUPJPD-96: LoanTek Data Modeling','SUP-1049/1050: SOC2 compliance tags','SUP-1059: Old portal pricing indices','SUP-998: Lender Manager data transfer','SUPJPD-107/118: Tech debt & security'] },
+    { id:'f4', parent:'o2', angle:54, color:'emerald', label:'Onboarding\nAutomation',
+      tip:'Evaluate workflows and automate to cut onboarding from 4 weeks to 1 week.',
+      items:['SUPJPD-97: Parsing Improvements Ph 1 (Delivery)','SUPJPD-98: Future of Parsing (Discovery)','SUP-1058: Universal Parser / Ed\'s POC (Code Review)','SUPJPD-109: Automate Simple Adds','SUPJPD-110: Quote Load Testing','SUPJPD-102: Onboarding Improvements (Delivery)','Publicator enhancements (SUP-1056, Code Review)'] },
+
+    // O3 focus areas â spread across [120, 180]
+    { id:'f5', parent:'o3', angle:128, color:'violet', label:'Product\nExpansion',
+      tip:'Expand marketplace with HE/HELOC, DSCR loans, and 1st/2nd lien support.',
+      items:['SUPJPD-100: HE/HELOC Parsing (New)','SUPJPD-113: DSCR loans','SUPJPD-112: 1st & 2nd lien support','SUPJPD-104: Ingest via Rates2','SUP-1060: HELOC spike (In Progress), margin lock, QET'] },
+    { id:'f6', parent:'o3', angle:174, color:'violet', label:'Lender Profile\n& Portal',
+      tip:'Enrich lender profiles, improve portal UX, and expose raw rate data to partners.',
+      items:['SUPJPD-90: LoanTek Portal QoL (Delivery)','SUPJPD-93: Expose raw ratesheet/LLPA data','SUP-984: Portal Feedback UI (In Progress)','SUP-1018: User deletion handling (In Progress)','AI-assisted lender profile enrichment'] },
+  ],
+
+  work: [
+    // f1 children â angles [-122, -100]
+    { id:'w1', parent:'f1', angle:-128, color:'blue', label:'Pricing Rules\nRevamp',
+      tip:'Redesign pricing rules interface â improve usability, reduce errors, support complex rule logic. Currently in Discovery (SUPJPD-103).' },
+    { id:'w16', parent:'f1', angle:-112, color:'blue', label:'Closing Fee &\nAPR Compliance',
+      tip:'Reg Z compliance gap: closing fees not calculated in APR or 8-year cost of loan. Brayden flagged, Mark Rosenberg (compliance) confirmed. Tomo\'s $370 closing fee needs classification. Impacts LoanPricer accuracy and HUD line mapping in pricing rules.' },
+    { id:'w2', parent:'f1', angle:-96, color:'blue', label:'Adjuster Tools\n& Mass Inputs',
+      tip:'Adjuster file template upload (SUP-1063, in code review) and bulk adjuster entry (SUPJPD-91) to replace tedious manual entry.' },
+
+    // f2 children â angles [-80, -64, -48]
+    { id:'w3', parent:'f2', angle:-80, color:'blue', label:'Note/Spec Rate\nSupport',
+      tip:'Enable note rate (spec pricing) for small-balance loans. Validated by Seth as high-impact. Mortech already supports it â competitive parity gap. Investors like Sage, loanDepot, Better, PennyMac, PRMG already offer them. SUPJPD-81 (Note Rate / Spec Sheet) in Discovery. Impacts rates2, parsing, and data modeling.' },
+    { id:'w4', parent:'f2', angle:-64, color:'blue', label:'UXR Competitive\nGap Analysis',
+      tip:'Seth UXR interviews analyzing LoanTech and Mortec â feature comparison, API capabilities, pricing models, and UX patterns. Seth validated note rate as a key building block.' },
+    { id:'w15', parent:'f2', angle:-48, color:'blue', label:'LoanPricer API\n& LOS Discovery',
+      tip:'API auth optimization, response time improvements, and early exploration of LOS/CRM integrations beyond LeadCloud.' },
+
+    // f3 children â angles [-22, -6, 10, 22]
+    { id:'w18', parent:'f3', angle:-22, color:'emerald', label:'AI Dev Tooling\n(Devin)',
+      tip:'AI-accelerated development using Devin for automated code fixes, PR generation, and codebase research. Sol demoed at PT Demo Day (April 3). SOP for AI-generated PRs established with engineering. Devin also used for pricing rules delay investigation (found mq-api caching layers as bottleneck). Ladders to O2 velocity KR (8+ pts/sprint).' },
+    { id:'w5', parent:'f3', angle:-6, color:'emerald', label:'Rates2 Migration\n& SOC2 Tags',
+      tip:'Rates2 lift & shift (SUPJPD-89) blocking SOC2 Type II. SUPJPD-84 (Rates2 Discovery) in Discovery. SOC2 compliance tags: SUP-1050 (MQ/LoanTek repos) Done, SUP-1049 (BAP repos) In Progress.' },
+    { id:'w6', parent:'f3', angle:10, color:'emerald', label:'Portal Deprecation\n& Data Modeling',
+      tip:'Old portal deprecation, pricing indices relocation (SUP-1059, UAT), Lender Manager data transfer (SUP-998, UAT), and LoanTek data model deep dive (SUPJPD-96, Delivery). Legacy IAM removal for Document Manager (SUP-1062) Done.' },
+    { id:'w7', parent:'f3', angle:24, color:'emerald', label:'Tech Debt &\nInfra Hardening',
+      tip:'CircleCIâGHA migration, Vue 2â3 upgrade, legacy IAM removal, dependency upgrades, vulnerability patching (SUPJPD-107/118).' },
+
+    // f4 children â angles [40, 56, 70]
+    { id:'w8', parent:'f4', angle:40, color:'emerald', label:'Parsing Pipeline\n(Ph 1 + Future)',
+      tip:'Phase 1 parsing improvements in delivery. Future of Parsing in discovery â Ed\'s universal parser POC, flexible architecture, JSON/S3 storage, parser bench tool.' },
+    { id:'w9', parent:'f4', angle:56, color:'emerald', label:'Publicator &\nSimple Adds',
+      tip:'Publicator automated rate sheet downloads. Automate Simple Adds (SUPJPD-109) to remove manual Slack-based process for BAP investor requests.' },
+    { id:'w10', parent:'f4', angle:70, color:'emerald', label:'Scale Testing &\nProcess V2',
+      tip:'MQ API load testing for 3M-25M quotes/month. Partner onboarding V2 design approved in Q2 sizing. Onboard ES/CS to publication downloader.' },
+
+    // f5 children â angles [112, 130, 148]
+    { id:'w11', parent:'f5', angle:112, color:'violet', label:'HE/HELOC\nCapabilities',
+      tip:'HELOC spike, QET support, margin lock ingestion, Lower/Arc Home parsers. Direct revenue: Lower $20k, Arc Home $20k. 8 lenders spinning on HELOC from ES side. SUP-1073 (LoanPricer HE default values update) To Do. Lower HELOC parser (SUP-1057) in UAT.' },
+    { id:'w12', parent:'f5', angle:130, color:'violet', label:'New Product\nTypes',
+      tip:'DSCR loans for investment properties (SUPJPD-113), 1st & 2nd lien support (SUPJPD-112) â systems can\'t differentiate 1st vs 2nd lien HELOCs causing rate accuracy issues. Sun West opportunity ($100k+/mo). Rates2 ingestion pathway (SUPJPD-104).' },
+    { id:'w17', parent:'f5', angle:148, color:'violet', label:'Pre-Approval &\nLeadCloud Shift',
+      tip:'LeadCloud and lender integrations shifting to Supply in Q2 per Emily. Pre-approval work with Sage (light lift), Tomo integration pipeline. loanDepot requesting Partnerships API access. Connects to LOS/CRM discovery and deeper lender relationships.' },
+
+    // f6 children â angles [164, 186]
+    { id:'w13', parent:'f6', angle:164, color:'violet', label:'Portal UX &\nQoL Fixes',
+      tip:'LoanTek Portal QoL improvements (SUPJPD-90, in delivery), feedback UI, user deletion handling, default fee type updates.' },
+    { id:'w14', parent:'f6', angle:186, color:'violet', label:'Profile Enrichment\n& Transparency',
+      tip:'AI-assisted lender profile enrichment for 75% completeness. Expose raw ratesheet and LLPA data in Client Portal (SUPJPD-93).' },
+  ],
+
+  cross: [
+    ['w8','w11'],   // Parsing â HELOC
+    ['f4','f6'],    // Onboarding â Portal
+    ['w9','w11'],   // Publicator â HELOC
+    ['f1','f3'],    // Pricing â Platform
+    ['w3','w12'],   // Note Rate â New Product Types (note rate = new pricing capability)
+    ['w17','f2'],   // Pre-Approval/LeadCloud â Competitive Analysis & LOS Discovery
+    ['w18','f4'],   // AI Dev Tooling â Onboarding Automation (velocity gains)
+    ['w16','w6'],   // Closing Fee/APR â Data Modeling (pricing data accuracy)
+  ],
+};
+
+// âââ COMPUTE POSITIONS âââ
+const pos = {};
+data.okrs.forEach(n =>  pos[n.id] = xy(n.angle, R1));
+data.focus.forEach(n => pos[n.id] = xy(n.angle, R2));
+data.work.forEach(n =>  pos[n.id] = xy(n.angle, R3));
+
+// âââ SVG HELPERS âââ
+function ns(tag) { return document.createElementNS('http://www.w3.org/2000/svg', tag); }
+
+const allLines = [];
+const nodeConns = {};
+function track(id, idx) { if (!nodeConns[id]) nodeConns[id] = []; nodeConns[id].push(idx); }
+
+function drawCurve(x1, y1, x2, y2, color, isCross, fromId, toId) {
+  // Curved path through center-biased control point
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.sqrt(dx*dx + dy*dy);
+  const bend = isCross ? 0.15 : 0.08;
+  const cx1 = mx - dy * bend, cy1 = my + dx * bend;
+
+  const p = ns('path');
+  p.setAttribute('d', `M${x1},${y1} Q${cx1},${cy1} ${x2},${y2}`);
+  p.setAttribute('stroke', color);
+  p.setAttribute('stroke-width', isCross ? '1.2' : '1.6');
+  p.classList.add('conn');
+  if (isCross) p.classList.add('cross');
+  svg.appendChild(p);
+
+  const idx = allLines.length;
+  allLines.push(p);
+  track(fromId, idx);
+  track(toId, idx);
+}
+
+function drawNode(id, x, y, w, h, rx, fill, glow, labelText, subText, tipHtml, fontSize, isDark) {
+  const g = ns('g');
+  g.classList.add('node');
+
+  // Rounded rect
+  const rect = ns('rect');
+  rect.setAttribute('x', x - w/2); rect.setAttribute('y', y - h/2);
+  rect.setAttribute('width', w); rect.setAttribute('height', h);
+  rect.setAttribute('rx', rx);
+  rect.setAttribute('fill', fill);
+  if (glow) rect.setAttribute('filter', `drop-shadow(0 3px 16px ${glow})`);
+  g.appendChild(rect);
+
+  // Text
+  const textFill = isDark ? '#1e293b' : '#fff';
+  const subFill  = isDark ? 'rgba(30,41,59,0.5)' : 'rgba(255,255,255,0.55)';
+  const lines = labelText.split('\n');
+  const lh = fontSize + 3;
+  const totalH = lines.length * lh + (subText ? 14 : 0);
+  const sy = y - totalH/2 + lh/2;
+
+  lines.forEach((ln, i) => {
+    const t = ns('text');
+    t.setAttribute('x', x); t.setAttribute('y', sy + i * lh);
+    t.setAttribute('font-size', fontSize); t.setAttribute('fill', textFill);
+    t.setAttribute('font-weight', '600'); t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('dominant-baseline', 'central');
+    t.setAttribute('font-family', "'Segoe UI', system-ui, sans-serif");
+    t.style.pointerEvents = 'none';
+    t.textContent = ln;
+    g.appendChild(t);
+  });
+  if (subText) {
+    const t = ns('text');
+    t.setAttribute('x', x); t.setAttribute('y', sy + lines.length * lh + 3);
+    t.setAttribute('font-size', fontSize - 2); t.setAttribute('fill', subFill);
+    t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'central');
+    t.setAttribute('font-family', "'Segoe UI', system-ui, sans-serif");
+    t.style.pointerEvents = 'none';
+    t.textContent = subText;
+    g.appendChild(t);
+  }
+
+  svg.appendChild(g);
+
+  // Interactions
+  g.addEventListener('mouseenter', () => {
+    tooltip.innerHTML = tipHtml;
+    tooltip.classList.add('visible');
+    if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.add('highlight'));
+  });
+  g.addEventListener('mousemove', e => {
+    const pad = 18;
+    let left = e.clientX + pad;
+    let top = e.clientY - 10;
+    if (left + 300 > window.innerWidth) left = e.clientX - 300 - pad;
+    if (top + 200 > window.innerHeight) top = window.innerHeight - 210;
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+  });
+  g.addEventListener('mouseleave', () => {
+    tooltip.classList.remove('visible');
+    if (nodeConns[id]) nodeConns[id].forEach(i => allLines[i].classList.remove('highlight'));
+  });
+}
+
+function tipHTML(obj) {
+  const c = C[obj.color];
+  const label = obj.color === 'blue' ? 'O1' : obj.color === 'emerald' ? 'O2' : 'O3';
+  let h = `<span class="tag" style="background:${c.tagBg};color:${c.tagFg}">${label}</span>`;
+  h += `<strong>${obj.label.replace(/\n/g, ' ')}</strong>`;
+  h += obj.tip;
+  if (obj.items && obj.items.length) {
+    h += '<ul class="items">' + obj.items.map(i => `<li>${i}</li>`).join('') + '</ul>';
+  }
+  return h;
+}
+
+// âââ DRAW âââ
+
+// Rings
+[R1, R2, R3].forEach(r => {
+  const c = ns('circle');
+  c.setAttribute('cx', CX); c.setAttribute('cy', CY); c.setAttribute('r', r);
+  c.setAttribute('fill', 'none'); c.setAttribute('stroke', '#1a2540'); c.setAttribute('stroke-width', '1');
+  c.setAttribute('stroke-dasharray', '3 8');
+  svg.appendChild(c);
+});
+
+// Ring labels
+[{r:R1, t:'OBJECTIVES'}, {r:R2, t:'FOCUS AREAS'}, {r:R3, t:'TEAM WORK'}].forEach(rl => {
+  const t = ns('text'); t.classList.add('ring-label');
+  t.setAttribute('x', CX + 10); t.setAttribute('y', CY - rl.r - 8);
+  t.textContent = rl.t;
+  svg.appendChild(t);
+});
+
+// Center text
+const centerLines = [
+  { text: '18-Month Vision', size: 12, weight: 700, fill: '#475569', dy: -8 },
+  { text: 'Drive Marketplace Velocity', size: 9, weight: 400, fill: '#334155', dy: 8 },
+];
+centerLines.forEach(cl => {
+  const t = ns('text'); t.classList.add('center-text');
+  t.setAttribute('x', CX); t.setAttribute('y', CY + cl.dy);
+  t.setAttribute('font-size', cl.size); t.setAttribute('font-weight', cl.weight);
+  t.setAttribute('fill', cl.fill);
+  t.textContent = cl.text;
+  svg.appendChild(t);
+});
+
+// Sector separator arcs (subtle)
+[-40, 80, 200].forEach(a => {
+  const inner = xy(a, R1 - 20), outer = xy(a, R3 + 40);
+  const l = ns('line');
+  l.setAttribute('x1', inner.x); l.setAttribute('y1', inner.y);
+  l.setAttribute('x2', outer.x); l.setAttribute('y2', outer.y);
+  l.setAttribute('stroke', '#1a2540'); l.setAttribute('stroke-width', '0.5');
+  l.setAttribute('stroke-dasharray', '4 8');
+  svg.appendChild(l);
+});
+
+// Connections: OKR â Focus
+data.focus.forEach(f => {
+  const p = pos[f.parent], c = pos[f.id];
+  drawCurve(p.x, p.y, c.x, c.y, C[f.color].main, false, f.parent, f.id);
+});
+
+// Connections: Focus â Work
+data.work.forEach(w => {
+  const p = pos[w.parent], c = pos[w.id];
+  drawCurve(p.x, p.y, c.x, c.y, C[w.color].main, false, w.parent, w.id);
+});
+
+// Cross-connections
+data.cross.forEach(([a, b]) => {
+  if (pos[a] && pos[b]) drawCurve(pos[a].x, pos[a].y, pos[b].x, pos[b].y, '#64748b', true, a, b);
+});
+
+// Nodes: work items (outermost, drawn first)
+data.work.forEach(w => {
+  const p = pos[w.id];
+  drawNode(w.id, p.x, p.y, 130, 48, 10, C[w.color].init, null, w.label, null, tipHTML(w), 10, true);
+});
+
+// Nodes: focus areas
+data.focus.forEach(f => {
+  const p = pos[f.id];
+  drawNode(f.id, p.x, p.y, 155, 58, 12, C[f.color].light, null, f.label, null, tipHTML(f), 11.5, false);
+});
+
+// Nodes: OKRs (innermost, drawn last to be on top)
+data.okrs.forEach(o => {
+  const p = pos[o.id];
+  drawNode(o.id, p.x, p.y, 180, 68, 14, C[o.color].main, C[o.color].glow, o.label, o.sub, tipHTML(o), 14, false);
+});
+
+// âââ ZOOM & PAN âââ
+let vb = { x: -100, y: -80, w: 1400, h: 960 };
+const origVb = { ...vb };
+let isPanning = false, panStart = {x:0,y:0}, vbStart = {x:0,y:0};
+
+function applyVb() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+
+function zoomAt(cx, cy, factor) {
+  const nw = vb.w/factor, nh = vb.h/factor;
+  vb.x = cx - (cx - vb.x)/factor;
+  vb.y = cy - (cy - vb.y)/factor;
+  vb.w = nw; vb.h = nh;
+  applyVb();
+}
+
+function zoomBtn(f) { zoomAt(vb.x + vb.w/2, vb.y + vb.h/2, f); }
+function resetView() { vb = {...origVb}; applyVb(); }
+
+const canvas = document.getElementById('canvas');
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = svg.getBoundingClientRect();
+  const mx = (e.clientX - rect.left)/rect.width * vb.w + vb.x;
+  const my = (e.clientY - rect.top)/rect.height * vb.h + vb.y;
+  zoomAt(mx, my, e.deltaY < 0 ? 1.12 : 0.89);
+}, {passive:false});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  isPanning = true;
+  panStart = {x: e.clientX, y: e.clientY};
+  vbStart = {x: vb.x, y: vb.y};
+  canvas.style.cursor = 'grabbing';
+});
+window.addEventListener('mousemove', e => {
+  if (!isPanning) return;
+  const rect = svg.getBoundingClientRect();
+  vb.x = vbStart.x - (e.clientX - panStart.x)/rect.width * vb.w;
+  vb.y = vbStart.y - (e.clientY - panStart.y)/rect.height * vb.h;
+  applyVb();
+});
+window.addEventListener('mouseup', () => { isPanning = false; canvas.style.cursor = ''; });
+
+// Touch
+let lastDist = 0;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) { isPanning = true; panStart = {x:e.touches[0].clientX, y:e.touches[0].clientY}; vbStart = {x:vb.x, y:vb.y}; }
+  else if (e.touches.length === 2) { isPanning = false; lastDist = Math.hypot(e.touches[1].clientX-e.touches[0].clientX, e.touches[1].clientY-e.touches[0].clientY); }
+}, {passive:true});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && isPanning) {
+    const rect = svg.getBoundingClientRect();
+    vb.x = vbStart.x - (e.touches[0].clientX-panStart.x)/rect.width * vb.w;
+    vb.y = vbStart.y - (e.touches[0].clientY-panStart.y)/rect.height * vb.h;
+    applyVb();
+  } else if (e.touches.length === 2) {
+    const d = Math.hypot(e.touches[1].clientX-e.touches[0].clientX, e.touches[1].clientY-e.touches[0].clientY);
+    zoomAt(vb.x+vb.w/2, vb.y+vb.h/2, d/lastDist); lastDist = d;
+  }
+}, {passive:false});
+canvas.addEventListener('touchend', () => { isPanning = false; });
+</script>
+</body>
+</html>
